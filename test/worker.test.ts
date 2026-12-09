@@ -1,0 +1,572 @@
+import { beforeEach, describe, expect, it } from "bun:test";
+import { clearMemoryCache, parseGitHubTokens } from "../src/github";
+import { handleRequest } from "../src/index";
+import {
+  arrayBufferToBase64,
+  escapeXml,
+  normalizeEffect,
+  parseSlideshowOptions,
+  renderSlideshowSvg,
+  selectSlides,
+  sortLayersBackToFront,
+} from "../src/slideshow";
+import { extractImageUrlsFromManifest, validatePublicImageUrl } from "../src/sources";
+import { SLIDESHOW_EFFECTS, type Env, type RepoImage } from "../src/types";
+
+const MOCK_GH_ITEMS = [
+  {
+    type: "file",
+    name: "photo-1.jpg",
+    path: "sample_imgs/photo-1.jpg",
+    size: 12_000,
+    sha: "aaa",
+    download_url: "https://raw.githubusercontent.com/agmmnn/random-repo-img/master/sample_imgs/photo-1.jpg",
+  },
+  {
+    type: "file",
+    name: "photo-2.PNG",
+    path: "sample_imgs/photo-2.PNG",
+    size: 18_000,
+    sha: "bbb",
+    download_url: "https://raw.githubusercontent.com/agmmnn/random-repo-img/master/sample_imgs/photo-2.PNG",
+  },
+  {
+    type: "file",
+    name: "photo-3.webp",
+    path: "sample_imgs/photo-3.webp",
+    size: 15_000,
+    sha: "ccc",
+    download_url: "https://raw.githubusercontent.com/agmmnn/random-repo-img/master/sample_imgs/photo-3.webp",
+  },
+  {
+    type: "file",
+    name: "README.md",
+    path: "sample_imgs/README.md",
+    size: 500,
+    sha: "ddd",
+    download_url: "https://raw.githubusercontent.com/agmmnn/random-repo-img/master/sample_imgs/README.md",
+  },
+  {
+    type: "dir",
+    name: "nested",
+    path: "sample_imgs/nested",
+    size: 0,
+    sha: "eee",
+    download_url: null,
+  },
+];
+
+function createMockFetch() {
+  const calls: string[] = [];
+  const fn: typeof fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    calls.push(url);
+
+    if (url.startsWith("https://api.github.com/repos/agmmnn/random-repo-img/contents/sample_imgs")) {
+      return new Response(JSON.stringify(MOCK_GH_ITEMS), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (url.startsWith("https://api.github.com/repos/agmmnn/missing/contents/")) {
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    }
+
+    if (url.startsWith("https://raw.githubusercontent.com/")) {
+      const mime = url.endsWith(".PNG")
+        ? "image/png"
+        : url.endsWith(".webp")
+          ? "image/webp"
+          : "image/jpeg";
+      const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": mime,
+          "Content-Length": String(bytes.byteLength),
+        },
+      });
+    }
+
+    return new Response("Not Found", { status: 404 });
+  }) as typeof fetch;
+
+  return { fn, calls };
+}
+
+describe("random-repo-img Worker", () => {
+  const env: Env = { CACHE_TTL_SECONDS: "600" };
+
+  beforeEach(() => {
+    clearMemoryCache();
+  });
+
+  it("renders landing page at /", async () => {
+    const res = await handleRequest(new Request("https://example.workers.dev/"), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    const html = await res.text();
+    expect(html).toContain("random-repo-img");
+    expect(html).toContain("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs");
+  });
+
+  it("returns health status at /health", async () => {
+    const res = await handleRequest(new Request("https://example.workers.dev/health"), env);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean };
+    expect(body.ok).toBe(true);
+  });
+
+  it("serves AI-readable docs at /llms.txt, /docs.md, and /docs", async () => {
+    const llms = await handleRequest(new Request("https://example.workers.dev/llms.txt"), env);
+    expect(llms.status).toBe(200);
+    expect(llms.headers.get("content-type")).toContain("text/plain");
+    const llmsText = await llms.text();
+    expect(llmsText).toContain("# covercn");
+    expect(llmsText).toContain("?mode=slideshow");
+
+    const docsMd = await handleRequest(new Request("https://example.workers.dev/docs.md"), env);
+    expect(docsMd.status).toBe(200);
+    expect(docsMd.headers.get("content-type")).toContain("text/markdown");
+
+    const docsNegotiated = await handleRequest(
+      new Request("https://example.workers.dev/docs", {
+        headers: { Accept: "text/markdown" },
+      }),
+      env,
+    );
+    expect(docsNegotiated.status).toBe(200);
+    expect(docsNegotiated.headers.get("content-type")).toContain("text/markdown");
+  });
+
+  it("lists image URLs (v1 compatible) and caches GitHub API response", async () => {
+    const { fn, calls } = createMockFetch();
+
+    const first = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs/list"),
+      env,
+      undefined,
+      { fetchImpl: fn },
+    );
+    expect(first.status).toBe(200);
+    expect(first.headers.get("x-cache")).toBe("MISS");
+    const urls = (await first.json()) as string[];
+    expect(urls).toHaveLength(3); // excludes README.md & dir
+    expect(urls[1]).toContain("photo-2.PNG");
+
+    const second = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs/list?details=1"),
+      env,
+      undefined,
+      { fetchImpl: fn },
+    );
+    expect(second.status).toBe(200);
+    expect(second.headers.get("x-cache")).toBe("HIT-MEMORY");
+    const detailed = (await second.json()) as RepoImage[];
+    expect(detailed[0].mimeType).toBe("image/jpeg");
+    expect(calls).toHaveLength(1); // Only 1 GitHub API hit!
+  });
+
+  it("streams raw image bytes with no-cache headers", async () => {
+    const { fn } = createMockFetch();
+    const res = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?index=1"),
+      env,
+      undefined,
+      { fetchImpl: fn },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("x-random-image")).toBe("photo-2.PNG");
+    expect(res.headers.get("cache-control")).toContain("no-cache");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(bytes.length).toBe(6);
+  });
+
+  it("supports ?redirect=1 mode", async () => {
+    const { fn } = createMockFetch();
+    const res = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?index=0&redirect=1"),
+      env,
+      undefined,
+      { fetchImpl: fn },
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toContain("photo-1.jpg");
+  });
+
+  it("generates an animated self-contained SVG slideshow", async () => {
+    const { fn } = createMockFetch();
+    const res = await handleRequest(
+      new Request(
+        "https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?mode=slideshow&count=3&duration=2&effect=kenburns&caption=1",
+      ),
+      env,
+      undefined,
+      { fetchImpl: fn },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("x-slideshow-count")).toBe("3");
+    expect(res.headers.get("x-slideshow-effect")).toBe("kenburns");
+
+    const svg = await res.text();
+    expect(svg).toContain("<svg xmlns=\"http://www.w3.org/2000/svg\"");
+    expect(svg).toContain("@keyframes rri-kenburns");
+    expect(svg).toContain("data:image/");
+    expect(svg).toContain(";base64,");
+    expect(svg).toContain("prefers-reduced-motion");
+  });
+
+  it("rejects path traversal and handles 404 cleanly", async () => {
+    const { fn } = createMockFetch();
+
+    const traversal = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/..%2Fsecret"),
+      env,
+      undefined,
+      { fetchImpl: fn },
+    );
+    expect(traversal.status).toBe(400);
+
+    const missing = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/missing/folder"),
+      env,
+      undefined,
+      { fetchImpl: fn },
+    );
+    expect(missing.status).toBe(404);
+  });
+
+  it("rotates and fails over across multiple GH_API_KEYS on 429", async () => {
+    expect(
+      parseGitHubTokens({ GH_API_KEYS: "tok_a, tok_b\ntok_c", GH_API_KEY: "tok_b" }),
+    ).toEqual(["tok_a", "tok_b", "tok_c"]);
+
+    const seenAuths: string[] = [];
+    const mockPoolFetch: typeof fetch = (async (_input, init) => {
+      const headers = new Headers(init?.headers);
+      const auth = headers.get("authorization") ?? "";
+      seenAuths.push(auth);
+      // Fail the first token tried with 429, succeed on the second
+      if (seenAuths.length === 1) {
+        return new Response("rate limited", {
+          status: 429,
+          headers: { "x-ratelimit-remaining": "0" },
+        });
+      }
+      return new Response(JSON.stringify(MOCK_GH_ITEMS), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const res = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs/list"),
+      { GH_API_KEYS: "tok_1,tok_2,tok_3", CACHE_TTL_SECONDS: "600" },
+      undefined,
+      { fetchImpl: mockPoolFetch },
+    );
+    expect(res.status).toBe(200);
+    expect(seenAuths).toHaveLength(2);
+    expect(seenAuths[0]).not.toBe(seenAuths[1]);
+  });
+});
+
+describe("slideshow helpers", () => {
+  it("clamps and sanitizes query options safely", () => {
+    const opts = parseSlideshowOptions(
+      new URLSearchParams("count=99&duration=0.1&effect=slide&w=9999&h=10&bg=notacolor&bar=1"),
+    );
+    expect(opts.count).toBe(8);
+    expect(opts.duration).toBe(1);
+    expect(opts.effect).toBe("slide");
+    expect(opts.width).toBe(1920);
+    expect(opts.height).toBe(90);
+    expect(opts.bg).toBe("#0d1117");
+    expect(opts.bar).toBe(true);
+    expect(parseSlideshowOptions(new URLSearchParams("")).bar).toBe(false);
+  });
+
+  it("respects byte budget in selectSlides", () => {
+    const imgs: RepoImage[] = [
+      { name: "a.jpg", path: "a.jpg", downloadUrl: "u1", size: 1_500_000, sha: "1", mimeType: "image/jpeg" },
+      { name: "b.jpg", path: "b.jpg", downloadUrl: "u2", size: 1_500_000, sha: "2", mimeType: "image/jpeg" },
+      { name: "c.jpg", path: "c.jpg", downloadUrl: "u3", size: 1_500_000, sha: "3", mimeType: "image/jpeg" },
+    ];
+    const picked = selectSlides(imgs, 3, false, 3_200_000);
+    expect(picked).toHaveLength(2);
+  });
+
+  it("escapes XML safely in captions and encodes base64", () => {
+    expect(escapeXml(`<img "a&b">`)).toBe("&lt;img &quot;a&amp;b&quot;&gt;");
+    const buf = new TextEncoder().encode("hello world").buffer;
+    expect(arrayBufferToBase64(buf)).toBe("aGVsbG8gd29ybGQ=");
+
+    const svg = renderSlideshowSvg(
+      [{ name: `<xss&"test">.jpg`, mimeType: "image/jpeg", base64: "AAAA" }],
+      parseSlideshowOptions(new URLSearchParams("caption=1")),
+    );
+    expect(svg).not.toContain("<xss");
+    expect(svg).toContain("&lt;xss&amp;&quot;test&quot;&gt;");
+  });
+
+  it("renders valid SVG for all 22 slideshow & parallax effects and resolves aliases", () => {
+    expect(normalizeEffect("cut")).toBe("none");
+    expect(normalizeEffect("instant")).toBe("none");
+    expect(normalizeEffect("marquee")).toBe("filmstrip");
+    expect(normalizeEffect("bento")).toBe("grid");
+    expect(normalizeEffect("curtain")).toBe("wipe");
+    expect(normalizeEffect("circle")).toBe("iris");
+    expect(normalizeEffect("layers")).toBe("parallax");
+    expect(normalizeEffect("2.5d")).toBe("parallax");
+    expect(normalizeEffect("dolly")).toBe("parallax-dolly");
+    expect(normalizeEffect("rack-focus")).toBe("parallax-focus");
+    expect(normalizeEffect("zero-g")).toBe("parallax-float");
+    expect(normalizeEffect("sway")).toBe("parallax-tilt");
+    expect(normalizeEffect("reveal")).toBe("parallax-reveal");
+    expect(normalizeEffect("vscroll")).toBe("parallax-vscroll");
+
+    // Verify natural back-to-front layer ordering
+    const sorted = sortLayersBackToFront([
+      { name: "image_png_layer_2.png", path: "a", downloadUrl: "u", size: 10, sha: "", mimeType: "image/png" },
+      { name: "image_png_background.png", path: "b", downloadUrl: "u", size: 10, sha: "", mimeType: "image/png" },
+      { name: "image_png_layer_1.png", path: "c", downloadUrl: "u", size: 10, sha: "", mimeType: "image/png" },
+    ]);
+    expect(sorted.map((s) => s.name)).toEqual([
+      "image_png_background.png",
+      "image_png_layer_1.png",
+      "image_png_layer_2.png",
+    ]);
+
+    // Verify ?mode=parallax shorthand defaults & intensity/hud params
+    const plxOpts = parseSlideshowOptions(new URLSearchParams("mode=parallax&intensity=1.5&hud=0"));
+    expect(plxOpts.effect).toBe("parallax");
+    expect(plxOpts.shuffle).toBe(false);
+    expect(plxOpts.count).toBe(8);
+    expect(plxOpts.intensity).toBe(1.5);
+    expect(plxOpts.hud).toBe(false);
+
+    const sampleSlides = [
+      { name: "01-background.webp", mimeType: "image/webp", base64: "AAAA" },
+      { name: "02-terrain.webp", mimeType: "image/webp", base64: "BBBB" },
+      { name: "03-hero.webp", mimeType: "image/webp", base64: "CCCC" },
+      { name: "04-hud.webp", mimeType: "image/webp", base64: "DDDD" },
+    ];
+
+    for (const effect of SLIDESHOW_EFFECTS) {
+      const opts = parseSlideshowOptions(new URLSearchParams(`effect=${effect}&count=4&duration=2`));
+      const svg = renderSlideshowSvg(sampleSlides, opts);
+      expect(svg).toContain(`xmlns="http://www.w3.org/2000/svg"`);
+      expect(svg).toContain(`@keyframes rri-${effect}`);
+      expect(svg).toContain("prefers-reduced-motion");
+      // Filmstrip, grid, parallax & parallax-scroll never duplicate base64 data
+      expect(svg.split("AAAA").length - 1).toBe(1);
+    }
+  });
+});
+
+describe("new image sources and SSRF protection", () => {
+  const env: Env = { CACHE_TTL_SECONDS: "600" };
+
+  beforeEach(() => {
+    clearMemoryCache();
+  });
+
+  it("blocks unsafe / private / non-HTTPS URLs", () => {
+    expect(validatePublicImageUrl("http://example.com/a.jpg")).toBeNull();
+    expect(validatePublicImageUrl("https://localhost/a.jpg")).toBeNull();
+    expect(validatePublicImageUrl("https://127.0.0.1/a.jpg")).toBeNull();
+    expect(validatePublicImageUrl("https://169.254.169.254/latest/meta-data")).toBeNull();
+    expect(validatePublicImageUrl("https://10.0.0.1/secret.png")).toBeNull();
+    expect(validatePublicImageUrl("https://[::1]/a.png")).toBeNull();
+    expect(validatePublicImageUrl("https://images.example.com/pic.png")).not.toBeNull();
+  });
+
+  it("extracts HTTPS URLs from JSON, TXT, and Markdown manifests", () => {
+    const jsonImgs = extractImageUrlsFromManifest(
+      JSON.stringify({ images: ["https://cdn.example.com/1.jpg", "http://insecure.com/bad.jpg"] }),
+    );
+    expect(jsonImgs).toHaveLength(1);
+
+    const mdImgs = extractImageUrlsFromManifest(`
+# My gallery
+![Space](https://cdn.example.com/space.png)
+- https://cdn.example.com/forest.webp
+https://127.0.0.1/blocked.png
+`);
+    expect(mdImgs).toHaveLength(2);
+    expect(mdImgs[0].name).toBe("Space");
+    expect(mdImgs[1].downloadUrl).toBe("https://cdn.example.com/forest.webp");
+  });
+
+  it("supports GitHub manifest file, Gist, Releases, and Direct URLs end-to-end", async () => {
+    const mockFetch: typeof fetch = (async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+      if (url.includes("/contents/images.txt")) {
+        const manifestB64 = btoa("https://cdn.example.com/m1.jpg\nhttps://cdn.example.com/m2.png\n");
+        return new Response(
+          JSON.stringify({ type: "file", name: "images.txt", encoding: "base64", content: manifestB64 }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (url === "https://api.github.com/gists/abcdef123456") {
+        return new Response(
+          JSON.stringify({
+            files: {
+              "list.txt": {
+                filename: "list.txt",
+                content: "https://cdn.example.com/g1.jpg\nhttps://cdn.example.com/g2.jpg\n",
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (url.includes("/repos/acme/app/releases/latest")) {
+        return new Response(
+          JSON.stringify({
+            tag_name: "v1.0.0",
+            assets: [
+              { name: "app.dmg", size: 50_000_000, browser_download_url: "https://github.com/acme/app/releases/download/v1.0.0/app.dmg" },
+              { name: "shot.png", size: 20_000, browser_download_url: "https://github.com/acme/app/releases/download/v1.0.0/shot.png" },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+        status: 200,
+        headers: { "Content-Type": "image/png" },
+      });
+    }) as typeof fetch;
+
+    // 1. GitHub Manifest
+    const manifestRes = await handleRequest(
+      new Request("https://example.workers.dev/acme/app/images.txt/list"),
+      env,
+      undefined,
+      { fetchImpl: mockFetch },
+    );
+    expect(manifestRes.status).toBe(200);
+    expect(manifestRes.headers.get("x-source")).toBe("github-manifest");
+    expect((await manifestRes.json()) as string[]).toHaveLength(2);
+
+    // 2. GitHub Gist
+    const gistRes = await handleRequest(
+      new Request("https://example.workers.dev/gist/abcdef123456?mode=slideshow&effect=none&count=2"),
+      env,
+      undefined,
+      { fetchImpl: mockFetch },
+    );
+    expect(gistRes.status).toBe(200);
+    expect(gistRes.headers.get("x-source")).toBe("github-gist");
+    expect(gistRes.headers.get("x-slideshow-effect")).toBe("none");
+
+    // 3. GitHub Releases
+    const relRes = await handleRequest(
+      new Request("https://example.workers.dev/releases/acme/app/latest/list"),
+      env,
+      undefined,
+      { fetchImpl: mockFetch },
+    );
+    expect(relRes.status).toBe(200);
+    expect(relRes.headers.get("x-source")).toBe("github-releases");
+    const relUrls = (await relRes.json()) as string[];
+    expect(relUrls).toEqual(["https://github.com/acme/app/releases/download/v1.0.0/shot.png"]);
+
+    // 4. Direct URLs + exclude + CORS exposed headers
+    const directRes = await handleRequest(
+      new Request(
+        "https://example.workers.dev/urls?u=https://cdn.example.com/1.png,https://cdn.example.com/2.png,https://cdn.example.com/3.png&mode=slideshow&effect=filmstrip&exclude=2.png",
+      ),
+      env,
+      undefined,
+      { fetchImpl: mockFetch },
+    );
+    expect(directRes.status).toBe(200);
+    expect(directRes.headers.get("x-source")).toBe("direct-urls");
+    expect(directRes.headers.get("x-slideshow-effect")).toBe("filmstrip");
+    expect(directRes.headers.get("x-slideshow-count")).toBe("2");
+    expect(directRes.headers.get("x-slideshow-images")).not.toContain("2.png");
+    expect(directRes.headers.get("access-control-expose-headers")).toContain("X-Slideshow-Images");
+  });
+
+  it("supports multi-scene subdirectories for random parallax and multi-scene cycling", async () => {
+    const sceneFetch: typeof fetch = (async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/contents/sample_scenes")) {
+        return new Response(
+          JSON.stringify([
+            { type: "dir", name: "scene-a", path: "sample_scenes/scene-a" },
+            { type: "dir", name: "scene-b", path: "sample_scenes/scene-b" },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/contents/sample_scenes/scene-a")) {
+        return new Response(
+          JSON.stringify([
+            { type: "file", name: "01-bg.webp", path: "sample_scenes/scene-a/01-bg.webp", size: 5000, sha: "1", download_url: "https://raw.githubusercontent.com/acme/repo/main/a1.webp" },
+            { type: "file", name: "02-fg.webp", path: "sample_scenes/scene-a/02-fg.webp", size: 5000, sha: "2", download_url: "https://raw.githubusercontent.com/acme/repo/main/a2.webp" },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/contents/sample_scenes/scene-b")) {
+        return new Response(
+          JSON.stringify([
+            { type: "file", name: "01-bg.webp", path: "sample_scenes/scene-b/01-bg.webp", size: 5000, sha: "3", download_url: "https://raw.githubusercontent.com/acme/repo/main/b1.webp" },
+            { type: "file", name: "02-fg.webp", path: "sample_scenes/scene-b/02-fg.webp", size: 5000, sha: "4", download_url: "https://raw.githubusercontent.com/acme/repo/main/b2.webp" },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+        status: 200,
+        headers: { "Content-Type": "image/webp" },
+      });
+    }) as typeof fetch;
+
+    // 1. Multi-scene cycling (?scenes=2&transition=wipe)
+    const multiRes = await handleRequest(
+      new Request("https://example.workers.dev/acme/repo/sample_scenes?mode=parallax&scenes=2&transition=wipe&effect=dolly"),
+      env,
+      undefined,
+      { fetchImpl: sceneFetch },
+    );
+    expect(multiRes.status).toBe(200);
+    expect(multiRes.headers.get("x-available-scenes")).toBe("scene-a, scene-b");
+    expect(multiRes.headers.get("x-parallax-scene")).toBe("scene-a, scene-b");
+    expect(multiRes.headers.get("x-slideshow-count")).toBe("4");
+    const svg = await multiRes.text();
+    expect(svg).toContain("@keyframes rri-scene-switch");
+    expect(svg).toContain("rri-scene-0");
+    expect(svg).toContain("rri-scene-1");
+
+    // 2. Single pinned scene (?scene=scene-b)
+    const pinnedRes = await handleRequest(
+      new Request("https://example.workers.dev/acme/repo/sample_scenes?mode=parallax&scene=scene-b"),
+      env,
+      undefined,
+      { fetchImpl: sceneFetch },
+    );
+    expect(pinnedRes.status).toBe(200);
+    expect(pinnedRes.headers.get("x-parallax-scene")).toBe("scene-b");
+
+    // 3. Built-in /demo/scenes/list endpoint
+    const demoList = await handleRequest(
+      new Request("https://example.workers.dev/demo/scenes/list?details=1"),
+      env,
+    );
+    expect(demoList.status).toBe(200);
+    expect(demoList.headers.get("x-source")).toBe("demo-scenes");
+    expect(demoList.headers.get("x-available-scenes")).toContain("blender-adventure");
+    expect(((await demoList.json()) as unknown[]).length).toBe(20);
+  });
+});

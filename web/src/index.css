@@ -1,0 +1,156 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-canvas: var(--canvas);
+  --color-canvas-dot: var(--canvas-dot);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* Light mode (default) — inspired by legacy random-repo-img soft mint palette, flat surfaces, zero gradients */
+:root {
+  color-scheme: light;
+  --background: #effaf5;
+  --foreground: #0f241b;
+  --card: #f8fefb;
+  --card-foreground: #0f241b;
+  --popover: #ffffff;
+  --popover-foreground: #0f241b;
+  --primary: #0e7c66;
+  --primary-foreground: #f8fefb;
+  --secondary: #e2f5ec;
+  --secondary-foreground: #123326;
+  --muted: #e3f4ec;
+  --muted-foreground: #4c6d5e;
+  --accent: #d7efe4;
+  --accent-foreground: #0f241b;
+  --destructive: #dc2626;
+  --border: #cde5da;
+  --input: #f0fbf6;
+  --ring: #0e7c66;
+  --canvas: #e6f6ee;
+  --canvas-dot: #b4d8c7;
+  --radius: 0.625rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0c1411;
+  --foreground: #e6f5ee;
+  --card: #111c17;
+  --card-foreground: #e6f5ee;
+  --popover: #15231d;
+  --popover-foreground: #e6f5ee;
+  --primary: #2dd4bf;
+  --primary-foreground: #071b15;
+  --secondary: #182720;
+  --secondary-foreground: #e6f5ee;
+  --muted: #17251f;
+  --muted-foreground: #88a89a;
+  --accent: #1d3028;
+  --accent-foreground: #e6f5ee;
+  --destructive: #ef4444;
+  --border: #23382e;
+  --input: #15221c;
+  --ring: #2dd4bf;
+  --canvas: #0f1915;
+  --canvas-dot: #243b31;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Crisp SVG dot-grid pattern for preview canvas (zero CSS gradients) */
+.canvas-dots {
+  background-color: var(--canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='1.5' cy='1.5' r='1' fill='%239dc8b5' fill-opacity='0.7'/%3E%3C/svg%3E");
+  background-size: 16px 16px;
+}
+
+.dark .canvas-dots {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='1.5' cy='1.5' r='1' fill='%232e4a3d' fill-opacity='0.9'/%3E%3C/svg%3E");
+}
+
+/* Crisp SVG transparency checkerboard for RGBA layer thumbnails (zero CSS gradients) */
+.checkerboard-bg {
+  background-color: #eef8f3;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect width='6' height='6' fill='%23d7ebe1'/%3E%3Crect x='6' y='6' width='6' height='6' fill='%23d7ebe1'/%3E%3C/svg%3E");
+  background-size: 12px 12px;
+}
+
+.dark .checkerboard-bg {
+  background-color: #0e1713;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect width='6' height='6' fill='%231b2b23'/%3E%3Crect x='6' y='6' width='6' height='6' fill='%231b2b23'/%3E%3C/svg%3E");
+}
+
+/* Flat mint native range slider */
+.studio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  outline: none;
+  cursor: pointer;
+}
+
+.studio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--primary);
+  border: 2px solid var(--card);
+  cursor: pointer;
+}
+
+.studio-range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--primary);
+  border: 2px solid var(--card);
+  cursor: pointer;
+}
