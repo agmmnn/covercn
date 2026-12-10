@@ -6,8 +6,7 @@ import type { Env } from "./types";
  *
  * Two layers:
  *  1. A per-isolate in-memory LRU (works everywhere, including *.workers.dev).
- *  2. The Workers Cache API (`caches.default`), which is only functional on custom domains;
- *     on *.workers.dev its operations are silent no-ops.
+ *  2. The Workers Cache API (`caches.default`), shared per Cloudflare location.
  *
  * Clients still receive `no-cache` headers so GitHub Camo keeps re-requesting; random
  * covers therefore change at most once per TTL instead of on every view.
