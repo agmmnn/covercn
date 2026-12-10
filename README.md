@@ -58,3 +58,5 @@ bun run dev
 # Deploy to Cloudflare Workers
 bun run deploy
 ```
+
+Sample scenes live in `/sample_scenes` (also usable as a GitHub folder source). `web/scripts/sync-samples.mjs` copies them into `web/public/samples/scenes` on `dev`/`build`; that copy is git-ignored, so edit `/sample_scenes` only.

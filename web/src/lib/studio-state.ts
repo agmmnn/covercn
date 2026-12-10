@@ -321,13 +321,30 @@ export const SAMPLE_DIRECT_URLS = [
   "https://raw.githubusercontent.com/agmmnn/random-repo-img/master/sample_imgs/wallhaven-md9oxm_result.jpg",
 ].join("\n")
 
+/** Public deployment used when the Studio runs somewhere the Worker can't fetch from (e.g. http://localhost). */
+export const PUBLIC_ORIGIN = "https://covercn.agmmnn.workers.dev"
+
+/**
+ * Origin for absolute sample URLs: the current site when it is served over HTTPS (so forks
+ * deployed elsewhere use their own assets), otherwise the public deployment, since /urls
+ * only accepts public HTTPS URLs.
+ */
+export function samplesOrigin(): string {
+  if (typeof window !== "undefined" && window.location.protocol === "https:") {
+    return window.location.origin
+  }
+  return PUBLIC_ORIGIN
+}
+
 export const SAMPLE_LAYER_DIRECT_URLS = [
-  "https://covercn.agmmnn.workers.dev/samples/scenes/blender-adventure/01-background.webp",
-  "https://covercn.agmmnn.workers.dev/samples/scenes/blender-adventure/02-terrain.webp",
-  "https://covercn.agmmnn.workers.dev/samples/scenes/blender-adventure/03-hero.webp",
-  "https://covercn.agmmnn.workers.dev/samples/scenes/blender-adventure/04-foreground.webp",
-  "https://covercn.agmmnn.workers.dev/samples/scenes/blender-adventure/05-hud.webp",
-].join("\n")
+  "01-background.webp",
+  "02-terrain.webp",
+  "03-hero.webp",
+  "04-foreground.webp",
+  "05-hud.webp",
+]
+  .map((file) => `${samplesOrigin()}/samples/scenes/blender-adventure/${file}`)
+  .join("\n")
 
 function makeSource(repoInput: string, directUrlsInput: string): SourceConfig {
   return {

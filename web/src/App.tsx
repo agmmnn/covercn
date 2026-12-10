@@ -31,6 +31,7 @@ import {
   buildStudioOutput,
   INITIAL_STUDIO_STATE,
   isImageStudioMode,
+  PUBLIC_ORIGIN,
   SAMPLE_DIRECT_URLS,
   SAMPLE_LAYER_DIRECT_URLS,
   type CanvasBackdrop,
@@ -157,7 +158,7 @@ export function App() {
   }, [])
 
   const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://covercn.agmmnn.workers.dev"
+    typeof window !== "undefined" ? window.location.origin : PUBLIC_ORIGIN
 
   const built = useMemo(() => buildStudioOutput(state, origin), [state, origin])
   const { preview, pool } = useStudioPreview(route === "studio" ? built : null, rollSeed)

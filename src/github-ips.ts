@@ -1,5 +1,6 @@
 import { parseGitHubTokens } from "./github";
 import type { Env } from "./types";
+import { USER_AGENT } from "./version";
 
 /**
  * GitHub's published IP ranges (api.github.com/meta), used to check whether a request
@@ -107,7 +108,7 @@ function toParsed(cidrs: readonly string[]): ParsedCidr[] {
 async function fetchMetaCidrs(env: Env, fetchImpl: typeof fetch): Promise<string[] | null> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "covercn-worker",
+    "User-Agent": USER_AGENT,
   };
   const token = parseGitHubTokens(env)[0];
   if (token) headers.Authorization = `Bearer ${token}`;

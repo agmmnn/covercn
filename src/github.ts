@@ -6,6 +6,7 @@ import {
   isManifestFilename,
 } from "./sources";
 import type { Env, RepoImage, RepoImagesResult, RepoStatsData, RepoSubdir } from "./types";
+import { USER_AGENT } from "./version";
 
 const VALID_GH_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 const VALID_GIST_ID = /^[a-fA-F0-9]{6,64}$/;
@@ -326,7 +327,7 @@ async function fetchGitHubWithPool(
   const tokens = parseGitHubTokens(env);
   const baseHeaders: Record<string, string> = {
     Accept: "application/vnd.github.v3+json",
-    "User-Agent": "random-repo-img-worker/2.0",
+    "User-Agent": USER_AGENT,
   };
 
   if (tokens.length === 0) {
@@ -467,7 +468,7 @@ export async function getRepoImages(
         text = decodeBase64Utf8(item.content);
       } else if (item.download_url) {
         const rawRes = await doFetch(item.download_url, {
-          headers: { "User-Agent": "random-repo-img-worker/2.0" },
+          headers: { "User-Agent": USER_AGENT },
         });
         if (!rawRes.ok) {
           throw new GitHubFetchError(`Failed to fetch manifest file (${rawRes.status})`, 502);
@@ -543,7 +544,7 @@ export async function getGistImages(
       let text = file.content ?? "";
       if ((file.truncated || !text) && file.raw_url) {
         const rawRes = await doFetch(file.raw_url, {
-          headers: { "User-Agent": "random-repo-img-worker/2.0" },
+          headers: { "User-Agent": USER_AGENT },
         });
         if (rawRes.ok) text = await rawRes.text();
       }

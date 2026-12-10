@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated from /sample_scenes by scripts/sync-samples.mjs
+public/samples/scenes

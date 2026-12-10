@@ -4,12 +4,13 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "node scripts/sync-samples.mjs && vite",
+    "build": "node scripts/sync-samples.mjs && tsc -b && vite build",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sync-samples": "node scripts/sync-samples.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
