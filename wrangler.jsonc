@@ -12,8 +12,19 @@
   },
   "vars": {
     // Source listing cache TTL in seconds (default: 10 minutes)
-    "CACHE_TTL_SECONDS": "600"
+    "CACHE_TTL_SECONDS": "600",
+    // Rendered SVG cover cache TTL in seconds (0 disables). Random covers change at most once per TTL.
+    "RENDER_CACHE_TTL_SECONDS": "60"
   },
+  // Per-IP limit for routes that fetch from GitHub / third-party hosts (render-cache hits and GitHub Camo are exempt).
+  // namespace_id must be an integer unique within your Cloudflare account.
+  "ratelimits": [
+    {
+      "name": "RATE_LIMITER",
+      "namespace_id": "4207",
+      "simple": { "limit": 60, "period": 60 }
+    }
+  ],
   "kv_namespaces": [
     {
       "binding": "CACHE",

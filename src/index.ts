@@ -22,6 +22,21 @@ import {
   renderSingleImageSvg,
   shuffleArray,
 } from "./slideshow";
+import {
+  defaultEdgeCache,
+  getCachedRender,
+  getRenderCacheTtl,
+  isCacheableRender,
+  isCacheBypassed,
+  renderCacheKey,
+  storeRender,
+} from "./render-cache";
+import {
+  applySecurityHeaders,
+  checkRateLimit,
+  createSafeImageFetch,
+  isUpstreamRoute,
+} from "./security";
 import { parseDirectUrlsFromParams } from "./sources";
 import type { Env, RepoImage, RepoImagesResult } from "./types";
 
@@ -69,15 +84,58 @@ function isTruthyParam(val: string | null): boolean {
 export interface HandleRequestDeps {
   fetchImpl?: typeof fetch;
   rng?: () => number;
+  /** Edge cache override (defaults to caches.default when available; pass null to disable). */
+  edgeCache?: Cache | null;
 }
 
+/**
+ * Entry point: render cache → rate limit → router → security headers.
+ */
 export async function handleRequest(
   request: Request,
   env: Env,
   ctx?: ExecutionContext,
   deps: HandleRequestDeps = {},
 ): Promise<Response> {
+  const url = new URL(request.url);
+  const edge = deps.edgeCache === undefined ? defaultEdgeCache() : (deps.edgeCache ?? undefined);
+  const ttl = getRenderCacheTtl(env);
+  const cacheable = request.method === "GET" && ttl > 0 && isUpstreamRoute(url.pathname);
+  const cacheKey = cacheable ? renderCacheKey(url) : "";
+
+  if (cacheable && !isCacheBypassed(url)) {
+    const hit = await getCachedRender(cacheKey, edge);
+    if (hit) return applySecurityHeaders(hit);
+  }
+
+  if (request.method !== "OPTIONS" && isUpstreamRoute(url.pathname)) {
+    const limited = await checkRateLimit(request, env);
+    if (limited) return limited;
+  }
+
+  let res = await routeRequest(request, env, ctx, deps);
+  if (cacheable && isCacheableRender(res)) {
+    res = await storeRender(
+      cacheKey,
+      res,
+      ttl,
+      ctx,
+      edge,
+    );
+  }
+  return applySecurityHeaders(res);
+}
+
+async function routeRequest(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext | undefined,
+  deps: HandleRequestDeps,
+): Promise<Response> {
   const doFetch = deps.fetchImpl ?? fetch;
+  // User-controlled image URLs (direct URLs, manifests, gists, releases, repo files) go
+  // through a fetch that re-validates every redirect hop against the SSRF rules.
+  const imageFetch = createSafeImageFetch(doFetch);
   const rng = deps.rng ?? Math.random;
 
   if (request.method === "OPTIONS") {
@@ -286,7 +344,7 @@ export async function handleRequest(
       if (env.ASSETS && targetUrl.startsWith(url.origin + "/samples/")) {
         return env.ASSETS.fetch(new Request(targetUrl, { method: "GET" }));
       }
-      return doFetch(input, init);
+      return imageFetch(input, init);
     }) as typeof fetch;
 
     if (isDemoList) {
@@ -631,7 +689,7 @@ export async function handleRequest(
         const { svg, sceneNames, layerCount, layerNames } = await buildMultiSceneParallaxSvg(
           loadedScenes,
           options,
-          doFetch,
+          imageFetch,
         );
         return new Response(request.method === "HEAD" ? null : svg, {
           status: 200,
@@ -732,7 +790,7 @@ export async function handleRequest(
   if (isSlideshow) {
     const options = parseSlideshowOptions(url.searchParams);
     try {
-      const { svg, slideCount, names } = await buildSlideshowSvg(activeImages, options, doFetch);
+      const { svg, slideCount, names } = await buildSlideshowSvg(activeImages, options, imageFetch);
       const displayNames = activeSceneHeader
         ? names.map((n) => `${activeSceneHeader}/${n}`)
         : names;
@@ -783,7 +841,7 @@ export async function handleRequest(
     });
   }
 
-  const upstream = await doFetch(chosen.downloadUrl, {
+  const upstream = await imageFetch(chosen.downloadUrl, {
     method: request.method,
     headers: {
       "User-Agent": "covercn-worker/2.0",

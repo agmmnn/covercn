@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { clearMemoryCache, parseGitHubTokens } from "../src/github";
 import { handleRequest } from "../src/index";
+import { clearRenderCache } from "../src/render-cache";
 import {
   arrayBufferToBase64,
   escapeXml,
@@ -100,6 +101,7 @@ describe("random-repo-img Worker", () => {
 
   beforeEach(() => {
     clearMemoryCache();
+    clearRenderCache();
   });
 
   it("renders landing page at /", async () => {
@@ -374,6 +376,7 @@ describe("new image sources and SSRF protection", () => {
 
   beforeEach(() => {
     clearMemoryCache();
+    clearRenderCache();
   });
 
   it("blocks unsafe / private / non-HTTPS URLs", () => {
@@ -578,6 +581,7 @@ describe("covercn v2 engines (generate, data-art, kinetic, universal FX & frames
 
   beforeEach(() => {
     clearMemoryCache();
+    clearRenderCache();
   });
 
   it("renders all 8 procedural patterns in /generate (animated & static) with FX and frames", async () => {
@@ -725,5 +729,166 @@ describe("covercn v2 engines (generate, data-art, kinetic, universal FX & frames
     const res = await handleRequest(new Request("https://example.workers.dev/showcase"), env);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
+  });
+});
+
+describe("security hardening & render cache", () => {
+  const env: Env = { CACHE_TTL_SECONDS: "600" };
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+  beforeEach(() => {
+    clearMemoryCache();
+    clearRenderCache();
+  });
+
+  it("adds a strict CSP and nosniff to rendered SVGs", async () => {
+    const res = await handleRequest(new Request("https://example.workers.dev/generate"), env);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("sandboxes third-party SVGs passed through the image proxy", async () => {
+    const fetchImpl: typeof fetch = (async () =>
+      new Response('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', {
+        status: 200,
+        headers: { "Content-Type": "image/svg+xml" },
+      })) as unknown as typeof fetch;
+    const res = await handleRequest(
+      new Request("https://example.workers.dev/urls?u=https://evil.example.com/x.svg"),
+      env,
+      undefined,
+      { fetchImpl, edgeCache: null },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+  });
+
+  it("blocks redirects to private hosts but follows public ones", async () => {
+    const calls: string[] = [];
+    const fetchImpl: typeof fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push(url);
+      expect(init?.redirect).toBe("manual");
+      if (url === "https://cdn.example.com/to-metadata.png") {
+        return new Response(null, { status: 302, headers: { Location: "https://169.254.169.254/latest/meta-data" } });
+      }
+      if (url === "https://cdn.example.com/to-public.png") {
+        return new Response(null, { status: 301, headers: { Location: "/final.png" } });
+      }
+      if (url === "https://cdn.example.com/final.png") {
+        return new Response(PNG, { status: 200, headers: { "Content-Type": "image/png" } });
+      }
+      return new Response("nope", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const blocked = await handleRequest(
+      new Request("https://example.workers.dev/urls?u=https://cdn.example.com/to-metadata.png"),
+      env,
+      undefined,
+      { fetchImpl, edgeCache: null },
+    );
+    expect(blocked.status).toBe(502);
+    expect(calls).not.toContain("https://169.254.169.254/latest/meta-data");
+
+    const ok = await handleRequest(
+      new Request("https://example.workers.dev/urls?u=https://cdn.example.com/to-public.png"),
+      env,
+      undefined,
+      { fetchImpl, edgeCache: null },
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/png");
+    expect(calls).toContain("https://cdn.example.com/final.png");
+  });
+
+  it("rate limits upstream routes per IP, but not Camo or local routes", async () => {
+    const keys: string[] = [];
+    const limitedEnv: Env = {
+      ...env,
+      RATE_LIMITER: {
+        limit: async ({ key }: { key: string }) => {
+          keys.push(key);
+          return { success: false };
+        },
+      } as RateLimit,
+    };
+    const { fn } = createMockFetch();
+    const headers = { "cf-connecting-ip": "203.0.113.7" };
+
+    const limited = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs", { headers }),
+      limitedEnv,
+      undefined,
+      { fetchImpl: fn, edgeCache: null },
+    );
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect(keys).toEqual(["203.0.113.7"]);
+
+    const camo = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs", {
+        headers: { ...headers, "user-agent": "github-camo (876de43e)" },
+      }),
+      limitedEnv,
+      undefined,
+      { fetchImpl: fn, edgeCache: null },
+    );
+    expect(camo.status).toBe(200);
+
+    const procedural = await handleRequest(
+      new Request("https://example.workers.dev/generate", { headers }),
+      limitedEnv,
+    );
+    expect(procedural.status).toBe(200);
+  });
+
+  it("serves repeated slideshow renders from the render cache", async () => {
+    const { fn, calls } = createMockFetch();
+    const url = "https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?mode=slideshow&count=2&effect=fade";
+
+    const first = await handleRequest(new Request(url), env, undefined, { fetchImpl: fn, edgeCache: null });
+    expect(first.status).toBe(200);
+    expect(first.headers.get("x-render-cache")).toBe("MISS");
+    const firstBody = await first.text();
+    const callsAfterFirst = calls.length;
+
+    // Same params in a different order hit the same entry
+    const second = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?effect=fade&count=2&mode=slideshow"),
+      env,
+      undefined,
+      { fetchImpl: fn, edgeCache: null },
+    );
+    expect(second.headers.get("x-render-cache")).toBe("HIT-MEMORY");
+    expect(second.headers.get("content-security-policy")).toContain("sandbox");
+    expect(second.headers.get("cache-control")).toContain("no-cache");
+    expect(await second.text()).toBe(firstBody);
+    expect(calls.length).toBe(callsAfterFirst);
+
+    const bypass = await handleRequest(new Request(`${url}&nocache=1`), env, undefined, {
+      fetchImpl: fn,
+      edgeCache: null,
+    });
+    expect(bypass.headers.get("x-render-cache")).toBe("MISS");
+    expect(calls.length).toBeGreaterThan(callsAfterFirst);
+  });
+
+  it("does not cache when the TTL is 0 or for random single-image responses", async () => {
+    const { fn } = createMockFetch();
+    const single = await handleRequest(
+      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?index=0"),
+      env,
+      undefined,
+      { fetchImpl: fn, edgeCache: null },
+    );
+    expect(single.headers.get("x-render-cache")).toBeNull();
+
+    const noTtlEnv: Env = { ...env, RENDER_CACHE_TTL_SECONDS: "0" };
+    const url = "https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?mode=slideshow&count=2";
+    await handleRequest(new Request(url), noTtlEnv, undefined, { fetchImpl: fn, edgeCache: null });
+    const again = await handleRequest(new Request(url), noTtlEnv, undefined, { fetchImpl: fn, edgeCache: null });
+    expect(again.headers.get("x-render-cache")).toBeNull();
   });
 });

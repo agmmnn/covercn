@@ -4,6 +4,10 @@ export interface Env {
   CACHE?: KVNamespace;
   CACHE_TTL_SECONDS?: string;
   ASSETS?: Fetcher;
+  /** Optional Workers Rate Limiting binding for upstream-fetching routes. */
+  RATE_LIMITER?: RateLimit;
+  /** TTL for rendered SVG covers in the render cache (default 60, 0 disables). */
+  RENDER_CACHE_TTL_SECONDS?: string;
 }
 
 export interface RepoImage {

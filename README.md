@@ -34,6 +34,14 @@ Dynamic, animated GitHub README covers — **2.5D layered SVG parallax scenes**,
 
 ---
 
+## Caching, Limits & Security
+
+- **Render cache**: rendered SVG covers are cached for `RENDER_CACHE_TTL_SECONDS` (default `60`, `0` disables) — per-isolate memory everywhere, plus the edge Cache API on custom domains. Random covers change at most once per TTL; add `?nocache=1` to force a fresh render.
+- **Rate limit**: routes that fetch from GitHub or third-party hosts are limited to 60 req/min per IP (`RATE_LIMITER` binding). Cache hits and GitHub Camo are exempt.
+- **Hardening**: every SVG is served with a strict `Content-Security-Policy` (`sandbox`, no external loads) and `nosniff`; redirects of user-supplied image URLs are re-validated on each hop.
+
+---
+
 ## Development & Deploy
 
 ```bash
