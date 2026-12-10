@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { BuiltOutput, SourceAsset } from "@/lib/studio-state"
 
 export interface PreviewTelemetry {
@@ -22,31 +22,54 @@ export interface SourcePoolState {
   error: string | null
 }
 
+const EMPTY_POOL: SourcePoolState = { assets: [], availableScenes: [], loading: false, error: null }
+
+const INITIAL_PREVIEW: PreviewTelemetry = {
+  blobUrl: null,
+  byteSize: 0,
+  contentType: "",
+  cacheStatus: "",
+  sourceType: "",
+  latencyMs: 0,
+  includedNames: [],
+  activeScenes: [],
+  availableScenes: [],
+  loading: false,
+  error: null,
+}
+
 const poolCache = new Map<string, { assets: SourceAsset[]; availableScenes: string[] }>()
 
+function splitHeader(value: string | null): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const j = (await res.json()) as { error?: string }
+    if (j.error) return j.error
+  } catch {
+    // ignore
+  }
+  return fallback
+}
+
+/**
+ * Results are stored together with the key (URL) they were fetched for; `loading` is derived
+ * at render time by comparing that key with the current one. This keeps every setState call
+ * inside async callbacks instead of synchronously in effect bodies.
+ */
 export function useStudioPreview(built: BuiltOutput | null, rollSeed: number): {
   preview: PreviewTelemetry
   pool: SourcePoolState
 } {
-  const [pool, setPool] = useState<SourcePoolState>({
-    assets: [],
-    availableScenes: [],
-    loading: false,
-    error: null,
-  })
-
-  const [preview, setPreview] = useState<PreviewTelemetry>({
-    blobUrl: null,
-    byteSize: 0,
-    contentType: "",
-    cacheStatus: "",
-    sourceType: "",
-    latencyMs: 0,
-    includedNames: [],
-    activeScenes: [],
-    availableScenes: [],
-    loading: false,
-    error: null,
+  const [poolResult, setPoolResult] = useState<{ url: string; state: SourcePoolState } | null>(null)
+  const [previewResult, setPreviewResult] = useState<{ key: string; data: PreviewTelemetry }>({
+    key: "",
+    data: INITIAL_PREVIEW,
   })
 
   const activeBlobRef = useRef<string | null>(null)
@@ -54,52 +77,32 @@ export function useStudioPreview(built: BuiltOutput | null, rollSeed: number): {
   // 1) Fetch source asset pool (/list?details=1) with lightweight client cache
   const detailsUrl = built?.detailsListUrl ?? ""
   useEffect(() => {
-    if (!detailsUrl) {
-      setPool({ assets: [], availableScenes: [], loading: false, error: null })
-      return
-    }
-
-    const cached = poolCache.get(detailsUrl)
-    if (cached) {
-      setPool({
-        assets: cached.assets,
-        availableScenes: cached.availableScenes,
-        loading: false,
-        error: null,
-      })
-      return
-    }
+    if (!detailsUrl || poolCache.has(detailsUrl)) return
 
     const controller = new AbortController()
-    setPool((prev) => ({ ...prev, loading: true, error: null }))
-
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch(detailsUrl, { signal: controller.signal })
         if (!res.ok) {
-          let msg = `Source returned HTTP ${res.status}`
-          try {
-            const j = (await res.json()) as { error?: string }
-            if (j.error) msg = j.error
-          } catch {
-            // ignore
-          }
-          setPool({ assets: [], availableScenes: [], loading: false, error: msg })
+          const msg = await readErrorMessage(res, `Source returned HTTP ${res.status}`)
+          setPoolResult({ url: detailsUrl, state: { ...EMPTY_POOL, error: msg } })
           return
         }
-        const availHeader = res.headers.get("x-available-scenes") ?? ""
-        const availableScenes = availHeader
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
+        const availableScenes = splitHeader(res.headers.get("x-available-scenes"))
         const items = (await res.json()) as SourceAsset[]
         if (Array.isArray(items)) {
           poolCache.set(detailsUrl, { assets: items, availableScenes })
-          setPool({ assets: items, availableScenes, loading: false, error: null })
+          setPoolResult({
+            url: detailsUrl,
+            state: { assets: items, availableScenes, loading: false, error: null },
+          })
         }
       } catch (err) {
         if ((err as Error).name === "AbortError") return
-        setPool({ assets: [], availableScenes: [], loading: false, error: "Could not load folder images" })
+        setPoolResult({
+          url: detailsUrl,
+          state: { ...EMPTY_POOL, error: "Could not load folder images" },
+        })
       }
     }, 180)
 
@@ -109,17 +112,23 @@ export function useStudioPreview(built: BuiltOutput | null, rollSeed: number): {
     }
   }, [detailsUrl])
 
+  const pool = useMemo<SourcePoolState>(() => {
+    if (!detailsUrl) return EMPTY_POOL
+    const cached = poolCache.get(detailsUrl)
+    if (cached) return { ...cached, loading: false, error: null }
+    if (poolResult?.url === detailsUrl) return poolResult.state
+    // Keep showing the previous pool while the new one loads
+    return { ...(poolResult?.state ?? EMPTY_POOL), loading: true, error: null }
+  }, [detailsUrl, poolResult])
+
   // 2) Fetch live preview image as Blob (debounced) to read exact size + Worker headers
   const imageUrl = built?.imageUrl ?? ""
+  const previewKey = imageUrl ? `${imageUrl}#${rollSeed}` : ""
   useEffect(() => {
-    if (!imageUrl) {
-      setPreview((prev) => ({ ...prev, loading: false, error: null }))
-      return
-    }
+    if (!imageUrl) return
 
+    const key = `${imageUrl}#${rollSeed}`
     const controller = new AbortController()
-    setPreview((prev) => ({ ...prev, loading: true, error: null }))
-
     const timer = window.setTimeout(async () => {
       const fetchUrl = new URL(imageUrl)
       fetchUrl.searchParams.set("_t", String(rollSeed))
@@ -133,44 +142,19 @@ export function useStudioPreview(built: BuiltOutput | null, rollSeed: number): {
         const latencyMs = Math.round(performance.now() - t0)
 
         if (!res.ok) {
-          let msg = `Preview failed (HTTP ${res.status})`
-          try {
-            const j = (await res.json()) as { error?: string }
-            if (j.error) msg = j.error
-          } catch {
-            // ignore
-          }
-          setPreview((prev) => ({
-            ...prev,
-            loading: false,
-            error: msg,
-            latencyMs,
+          const msg = await readErrorMessage(res, `Preview failed (HTTP ${res.status})`)
+          setPreviewResult((prev) => ({
+            key,
+            data: { ...prev.data, loading: false, error: msg, latencyMs },
           }))
           return
         }
 
         const contentType = res.headers.get("content-type")?.split(";")[0].trim() ?? ""
-        const cacheStatus = res.headers.get("x-cache") ?? ""
-        const sourceType = res.headers.get("x-source") ?? ""
         const slideshowHeader = res.headers.get("x-slideshow-images")
         const singleHeader = res.headers.get("x-random-image")
-        const sceneHeader = res.headers.get("x-parallax-scene") ?? ""
-        const availScenesHeader = res.headers.get("x-available-scenes") ?? ""
-
-        const activeScenes = sceneHeader
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-        const availableScenes = availScenesHeader
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-
         const includedNames = slideshowHeader
-          ? slideshowHeader
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean)
+          ? splitHeader(slideshowHeader)
           : singleHeader
             ? [singleHeader.trim()]
             : []
@@ -183,25 +167,27 @@ export function useStudioPreview(built: BuiltOutput | null, rollSeed: number): {
         }
         activeBlobRef.current = nextUrl
 
-        setPreview({
-          blobUrl: nextUrl,
-          byteSize: blob.size,
-          contentType,
-          cacheStatus,
-          sourceType,
-          latencyMs,
-          includedNames,
-          activeScenes,
-          availableScenes,
-          loading: false,
-          error: null,
+        setPreviewResult({
+          key,
+          data: {
+            blobUrl: nextUrl,
+            byteSize: blob.size,
+            contentType,
+            cacheStatus: res.headers.get("x-cache") ?? "",
+            sourceType: res.headers.get("x-source") ?? "",
+            latencyMs,
+            includedNames,
+            activeScenes: splitHeader(res.headers.get("x-parallax-scene")),
+            availableScenes: splitHeader(res.headers.get("x-available-scenes")),
+            loading: false,
+            error: null,
+          },
         })
       } catch (err) {
         if ((err as Error).name === "AbortError") return
-        setPreview((prev) => ({
-          ...prev,
-          loading: false,
-          error: "Could not load live preview",
+        setPreviewResult((prev) => ({
+          key,
+          data: { ...prev.data, loading: false, error: "Could not load live preview" },
         }))
       }
     }, 200)
@@ -211,6 +197,14 @@ export function useStudioPreview(built: BuiltOutput | null, rollSeed: number): {
       controller.abort()
     }
   }, [imageUrl, rollSeed])
+
+  const preview = useMemo<PreviewTelemetry>(() => {
+    const data = previewResult.data
+    if (!previewKey) return { ...data, loading: false, error: null }
+    if (previewResult.key === previewKey) return data
+    // Keep the previous image visible while the new one loads
+    return { ...data, loading: true, error: null }
+  }, [previewKey, previewResult])
 
   useEffect(() => {
     return () => {
