@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { DocsPage } from "@/components/DocsPage"
+import { ShowcasePage } from "@/components/ShowcasePage"
 import { IncludedAssetsTray } from "@/components/studio/IncludedAssetsTray"
 import {
   DataArtInspector,
@@ -45,12 +46,14 @@ import {
 } from "@/lib/studio-state"
 import { cn } from "@/lib/utils"
 
-type PageRoute = "studio" | "docs"
+type PageRoute = "studio" | "showcase" | "docs"
 
 function readRouteFromLocation(): PageRoute {
   if (typeof window === "undefined") return "studio"
   const p = window.location.pathname.replace(/\/+$/, "")
-  return p === "/docs" ? "docs" : "studio"
+  if (p === "/docs") return "docs"
+  if (p === "/showcase") return "showcase"
+  return "studio"
 }
 
 function GithubIcon({ className }: { className?: string }) {
@@ -123,13 +126,22 @@ export function App() {
   }, [])
 
   const navigate = useCallback((next: PageRoute) => {
-    const targetPath = next === "docs" ? "/docs" : "/"
+    const targetPath = next === "docs" ? "/docs" : next === "showcase" ? "/showcase" : "/"
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, "", targetPath)
     }
     setRoute(next)
     window.scrollTo({ top: 0 })
   }, [])
+
+  const handleOpenInStudio = useCallback(
+    (nextState: StudioState) => {
+      setState(nextState)
+      setRollSeed(Date.now())
+      navigate("studio")
+    },
+    [navigate],
+  )
 
   const toggleTheme = useCallback(() => {
     setDark((prev) => {
@@ -333,6 +345,19 @@ export function App() {
                 Studio
               </a>
               <a
+                href="/showcase"
+                onClick={(e) => {
+                  e.preventDefault()
+                  navigate("showcase")
+                }}
+                className={cn(
+                  "transition-colors hover:text-foreground",
+                  route === "showcase" && "font-medium text-foreground",
+                )}
+              >
+                Showcase
+              </a>
+              <a
                 href="/docs"
                 onClick={(e) => {
                   e.preventDefault()
@@ -376,6 +401,8 @@ export function App() {
 
       {route === "docs" ? (
         <DocsPage origin={origin} onNavigateStudio={() => navigate("studio")} />
+      ) : route === "showcase" ? (
+        <ShowcasePage origin={origin} onOpenInStudio={handleOpenInStudio} />
       ) : (
         <main id="studio" className="mx-auto w-full max-w-[1260px] flex-1 px-3 py-4 sm:px-6 sm:py-6">
           {/* Top Mode Bar + Docs link */}
@@ -527,6 +554,18 @@ export function App() {
             <div className="space-y-2">
               <p className="font-medium text-foreground">Docs</p>
               <ul className="space-y-1.5">
+                <li>
+                  <a
+                    href="/showcase"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      navigate("showcase")
+                    }}
+                    className="hover:text-foreground"
+                  >
+                    Showcase
+                  </a>
+                </li>
                 <li>
                   <a
                     href="/docs"

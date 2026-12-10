@@ -720,4 +720,10 @@ describe("covercn v2 engines (generate, data-art, kinetic, universal FX & frames
     expect(svg).toContain("ccn-fx-glitch");
     expect(svg).toContain("ccn-halftone-pat");
   });
+
+  it("serves SPA HTML cleanly at /showcase", async () => {
+    const res = await handleRequest(new Request("https://example.workers.dev/showcase"), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+  });
 });

@@ -128,6 +128,24 @@ export async function handleRequest(
     });
   }
 
+  if (pathname === "/showcase" || pathname === "/showcase/") {
+    if (env.ASSETS) {
+      return env.ASSETS.fetch(
+        new Request(new URL("/index.html", url), {
+          method: request.method,
+          headers: request.headers,
+        }),
+      );
+    }
+    return new Response(request.method === "HEAD" ? null : renderLandingPage(url.origin), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+      },
+    });
+  }
+
   if (pathname === "/docs" || pathname === "/docs/") {
     const accept = request.headers.get("accept") ?? "";
     if (accept.includes("text/markdown") || accept.includes("text/plain")) {

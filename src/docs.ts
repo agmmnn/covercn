@@ -16,6 +16,7 @@ export function renderLlmsTxt(origin: string): string {
 - **Universal FX & Frames**: Append \`?fx=...\` (\`rain\`, \`snow\`, \`fireflies\`, \`sheen\`, \`crt\`, \`grain\`, \`halftone\`, \`duotone\`, \`glitch\`) and \`?frame=...\` (\`window\`, \`film\`, \`blueprint\`) to **any** mode — including single images!
 
 - Studio UI: ${base}/
+- Showcase Gallery: ${base}/showcase
 - Documentation (HTML): ${base}/docs
 - Documentation (Markdown): ${base}/docs.md
 - Health Check: ${base}/health
