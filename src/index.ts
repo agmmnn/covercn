@@ -35,6 +35,7 @@ import {
   applySecurityHeaders,
   checkRateLimit,
   createSafeImageFetch,
+  isGitHubCamo,
   isUpstreamRoute,
 } from "./security";
 import { parseDirectUrlsFromParams } from "./sources";
@@ -103,7 +104,10 @@ export async function handleRequest(
   const cacheable = request.method === "GET" && ttl > 0 && isUpstreamRoute(url.pathname);
   const cacheKey = cacheable ? renderCacheKey(url) : "";
 
-  if (cacheable && !isCacheBypassed(url)) {
+  // Camo-identified requests can't force a fresh render: the User-Agent is spoofable, so
+  // honoring ?nocache would let anyone combine it with Camo's bucket for uncached renders.
+  const bypassCache = isCacheBypassed(url) && !isGitHubCamo(request);
+  if (cacheable && !bypassCache) {
     const hit = await getCachedRender(cacheKey, edge);
     if (hit) return applySecurityHeaders(hit);
   }

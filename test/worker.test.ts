@@ -803,7 +803,7 @@ describe("security hardening & render cache", () => {
     expect(calls).toContain("https://cdn.example.com/final.png");
   });
 
-  it("rate limits upstream routes per IP, but not Camo or local routes", async () => {
+  it("rate limits upstream routes per IP and skips local routes", async () => {
     const keys: string[] = [];
     const limitedEnv: Env = {
       ...env,
@@ -827,21 +827,76 @@ describe("security hardening & render cache", () => {
     expect(limited.headers.get("retry-after")).toBe("60");
     expect(keys).toEqual(["203.0.113.7"]);
 
-    const camo = await handleRequest(
-      new Request("https://example.workers.dev/agmmnn/random-repo-img/sample_imgs", {
-        headers: { ...headers, "user-agent": "github-camo (876de43e)" },
-      }),
-      limitedEnv,
-      undefined,
-      { fetchImpl: fn, edgeCache: null },
-    );
-    expect(camo.status).toBe(200);
-
     const procedural = await handleRequest(
       new Request("https://example.workers.dev/generate", { headers }),
       limitedEnv,
     );
     expect(procedural.status).toBe(200);
+    expect(keys).toHaveLength(1);
+  });
+
+  it("puts Camo-identified requests in a shared bucket, never fully exempt", async () => {
+    const mainKeys: string[] = [];
+    const camoKeys: string[] = [];
+    let camoAllowed = true;
+    const limiterEnv: Env = {
+      ...env,
+      RATE_LIMITER: {
+        limit: async ({ key }: { key: string }) => {
+          mainKeys.push(key);
+          return { success: true };
+        },
+      } as RateLimit,
+      CAMO_RATE_LIMITER: {
+        limit: async ({ key }: { key: string }) => {
+          camoKeys.push(key);
+          return { success: camoAllowed };
+        },
+      } as RateLimit,
+    };
+    const { fn } = createMockFetch();
+    const camoHeaders = { "cf-connecting-ip": "198.51.100.1", "user-agent": "github-camo (876de43e)" };
+    const url = "https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?index=0";
+
+    const ok = await handleRequest(new Request(url, { headers: camoHeaders }), limiterEnv, undefined, {
+      fetchImpl: fn,
+      edgeCache: null,
+    });
+    expect(ok.status).toBe(200);
+    expect(camoKeys).toEqual(["github-camo"]);
+    expect(mainKeys).toHaveLength(0);
+
+    camoAllowed = false;
+    const spoofed = await handleRequest(new Request(url, { headers: camoHeaders }), limiterEnv, undefined, {
+      fetchImpl: fn,
+      edgeCache: null,
+    });
+    expect(spoofed.status).toBe(429);
+
+    // Without a dedicated binding, Camo falls back to the main limiter under one shared key
+    const fallbackEnv: Env = { ...limiterEnv, CAMO_RATE_LIMITER: undefined };
+    await handleRequest(new Request(url, { headers: camoHeaders }), fallbackEnv, undefined, {
+      fetchImpl: fn,
+      edgeCache: null,
+    });
+    expect(mainKeys).toEqual(["github-camo"]);
+  });
+
+  it("ignores ?nocache for Camo-identified requests", async () => {
+    const { fn, calls } = createMockFetch();
+    const url = "https://example.workers.dev/agmmnn/random-repo-img/sample_imgs?mode=slideshow&count=2";
+    const camoHeaders = { "user-agent": "github-camo (876de43e)" };
+
+    const first = await handleRequest(new Request(url), env, undefined, { fetchImpl: fn, edgeCache: null });
+    expect(first.headers.get("x-render-cache")).toBe("MISS");
+    const callsAfterFirst = calls.length;
+
+    const camo = await handleRequest(new Request(`${url}&nocache=1`, { headers: camoHeaders }), env, undefined, {
+      fetchImpl: fn,
+      edgeCache: null,
+    });
+    expect(camo.headers.get("x-render-cache")).toBe("HIT-MEMORY");
+    expect(calls.length).toBe(callsAfterFirst);
   });
 
   it("serves repeated slideshow renders from the render cache", async () => {

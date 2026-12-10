@@ -77,25 +77,16 @@ export function isUpstreamRoute(pathname: string): boolean {
 }
 
 /**
- * GitHub's Camo image proxy fetches every README image from a small shared IP pool.
- * Limiting it per IP would break popular READMEs, so it gets its own path: rendered
- * output is served from the render cache instead.
+ * GitHub's Camo image proxy fetches every README image from a small shared IP pool, so a
+ * per-IP limit would break popular READMEs. Camo-looking requests share one dedicated,
+ * higher-limit bucket instead. The User-Agent is spoofable, so this is never a full
+ * exemption: spoofed requests compete for the same bucket and can't bypass the render cache.
  */
 export function isGitHubCamo(request: Request): boolean {
   return (request.headers.get("user-agent") ?? "").toLowerCase().startsWith("github-camo");
 }
 
-/** Returns a 429 response when the caller is over the limit, or null to continue. */
-export async function checkRateLimit(request: Request, env: Env): Promise<Response | null> {
-  if (!env.RATE_LIMITER || isGitHubCamo(request)) return null;
-  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  try {
-    const { success } = await env.RATE_LIMITER.limit({ key: ip });
-    if (success) return null;
-  } catch {
-    // Fail open: a limiter outage must not take the service down.
-    return null;
-  }
+function rateLimitedResponse(): Response {
   return new Response(JSON.stringify({ error: "Rate limit exceeded. Try again in a minute." }), {
     status: 429,
     headers: {
@@ -105,4 +96,21 @@ export async function checkRateLimit(request: Request, env: Env): Promise<Respon
       "Access-Control-Allow-Origin": "*",
     },
   });
+}
+
+/** Returns a 429 response when the caller is over the limit, or null to continue. */
+export async function checkRateLimit(request: Request, env: Env): Promise<Response | null> {
+  const camo = isGitHubCamo(request);
+  // Without a dedicated Camo binding, Camo still shares one key in the main limiter.
+  const limiter = camo ? (env.CAMO_RATE_LIMITER ?? env.RATE_LIMITER) : env.RATE_LIMITER;
+  if (!limiter) return null;
+  const key = camo ? "github-camo" : (request.headers.get("cf-connecting-ip") ?? "unknown");
+  try {
+    const { success } = await limiter.limit({ key });
+    if (success) return null;
+  } catch {
+    // Fail open: a limiter outage must not take the service down.
+    return null;
+  }
+  return rateLimitedResponse();
 }
