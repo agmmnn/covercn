@@ -312,11 +312,13 @@ describe("slideshow helpers", () => {
     expect(svg).toContain("&lt;xss&amp;&quot;test&quot;&gt;");
   });
 
-  it("renders valid SVG for all 22 slideshow & parallax effects and resolves aliases", () => {
+  it("renders valid SVG for all 25 slideshow, layout & parallax effects and resolves aliases", () => {
     expect(normalizeEffect("cut")).toBe("none");
     expect(normalizeEffect("instant")).toBe("none");
-    expect(normalizeEffect("marquee")).toBe("filmstrip");
-    expect(normalizeEffect("bento")).toBe("grid");
+    expect(normalizeEffect("before-after")).toBe("compare");
+    expect(normalizeEffect("split")).toBe("compare");
+    expect(normalizeEffect("wall")).toBe("marquee");
+    expect(normalizeEffect("bento")).toBe("bento");
     expect(normalizeEffect("curtain")).toBe("wipe");
     expect(normalizeEffect("circle")).toBe("iris");
     expect(normalizeEffect("layers")).toBe("parallax");
@@ -568,5 +570,154 @@ https://127.0.0.1/blocked.png
     expect(demoList.headers.get("x-source")).toBe("demo-scenes");
     expect(demoList.headers.get("x-available-scenes")).toContain("blender-adventure");
     expect(((await demoList.json()) as unknown[]).length).toBe(20);
+  });
+});
+
+describe("covercn v2 engines (generate, data-art, kinetic, universal FX & frames)", () => {
+  const env: Env = { CACHE_TTL_SECONDS: "600" };
+
+  beforeEach(() => {
+    clearMemoryCache();
+  });
+
+  it("renders all 8 procedural patterns in /generate (animated & static) with FX and frames", async () => {
+    const patterns = ["topo", "circuit", "grid", "bauhaus", "waves", "matrix", "stars", "mesh"];
+    for (const pat of patterns) {
+      const res = await handleRequest(
+        new Request(
+          `https://example.workers.dev/generate?pattern=${pat}&theme=mint&title=covercn&subtitle=Edge+SVG&badge=v2.0&fx=fireflies,grain&frame=blueprint`,
+        ),
+        env,
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("image/svg+xml");
+      expect(res.headers.get("x-source")).toBe("generate");
+      const svg = await res.text();
+      expect(svg).toContain("<svg");
+      expect(svg).toContain("covercn");
+      expect(svg).toContain("ccn-firefly");
+      expect(svg).toContain("ccn-grain-flt");
+      expect(svg).toContain("900×360px");
+    }
+
+    // Static mode (?animate=0) omits pattern animation keyframes
+    const staticRes = await handleRequest(
+      new Request("https://example.workers.dev/gen?pattern=topo&animate=0&title=Static+Cover"),
+      env,
+    );
+    expect(staticRes.status).toBe(200);
+    const staticSvg = await staticRes.text();
+    expect(staticSvg).not.toContain("@keyframes ccn-topo-dash");
+    expect(staticSvg).toContain("Static Cover");
+  });
+
+  it("renders live GitHub repo data-art (skyline, strata, seed) and /stats JSON with 202 fallback", async () => {
+    const mockFetch: typeof fetch = (async (input) => {
+      const u = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (u.endsWith("/repos/acme/awesome")) {
+        return new Response(
+          JSON.stringify({
+            description: "Awesome edge toolkit",
+            stargazers_count: 1520,
+            forks_count: 84,
+            open_issues_count: 5,
+            language: "TypeScript",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (u.endsWith("/languages")) {
+        return new Response(JSON.stringify({ TypeScript: 80000, CSS: 15000, HTML: 5000 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (u.endsWith("/stats/commit_activity")) {
+        // Simulate GitHub's 202 Accepted computing state to verify graceful fallback
+        return new Response("{}", { status: 202 });
+      }
+      if (u.endsWith("/releases/latest")) {
+        return new Response(JSON.stringify({ tag_name: "v2.4.0" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("Not found", { status: 404 });
+    }) as typeof fetch;
+
+    for (const style of ["skyline", "strata", "seed"]) {
+      const res = await handleRequest(
+        new Request(`https://example.workers.dev/data/acme/awesome?style=${style}&fx=snow&frame=window`),
+        env,
+        undefined,
+        { fetchImpl: mockFetch },
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-source")).toBe("github-data");
+      const svg = await res.text();
+      expect(svg).toContain("awesome");
+      expect(svg).toContain("v2.4.0");
+      expect(svg).toContain("ccn-snow-flake");
+    }
+
+    const statsRes = await handleRequest(
+      new Request("https://example.workers.dev/data/acme/awesome/stats"),
+      env,
+      undefined,
+      { fetchImpl: mockFetch },
+    );
+    expect(statsRes.status).toBe(200);
+    expect(statsRes.headers.get("x-cache")).toBe("HIT-MEMORY");
+    const stats = (await statsRes.json()) as { stars: number; weeklyCommits: number[] };
+    expect(stats.stars).toBe(1520);
+    expect(stats.weeklyCommits.length).toBe(52);
+  });
+
+  it("renders kinetic terminal and headline covers at /kinetic", async () => {
+    const termRes = await handleRequest(
+      new Request("https://example.workers.dev/kinetic?style=terminal&cmd=bunx+covercn+init&lines=OK+1|OK+2"),
+      env,
+    );
+    expect(termRes.status).toBe(200);
+    expect(termRes.headers.get("x-source")).toBe("kinetic");
+    const termSvg = await termRes.text();
+    expect(termSvg).toContain("bunx covercn init");
+    expect(termSvg).toContain("OK 1");
+    expect(termSvg).toContain("ccn-cmd-reveal");
+
+    const hlRes = await handleRequest(
+      new Request("https://example.workers.dev/kinetic?style=headline&lines=Fast.|Clean.|Edge.&fx=sheen"),
+      env,
+    );
+    expect(hlRes.status).toBe(200);
+    const hlSvg = await hlRes.text();
+    expect(hlSvg).toContain("Fast.");
+    expect(hlSvg).toContain("Edge.");
+    expect(hlSvg).toContain("ccn-sheen-beam");
+  });
+
+  it("wraps single-image responses in SVG when ?fx= or ?frame= is supplied", async () => {
+    const mockFetch: typeof fetch = (async () =>
+      new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]), {
+        status: 200,
+        headers: { "Content-Type": "image/png" },
+      })) as unknown as typeof fetch;
+
+    const res = await handleRequest(
+      new Request(
+        "https://example.workers.dev/urls?url=https://cdn.example.com/hero.png&fx=rain,crt,duotone,glitch,halftone&frame=film",
+      ),
+      env,
+      undefined,
+      { fetchImpl: mockFetch },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    const svg = await res.text();
+    expect(svg).toContain("ccn-rain-drop");
+    expect(svg).toContain("ccn-crt-pat");
+    expect(svg).toContain("ccn-duotone");
+    expect(svg).toContain("ccn-fx-glitch");
+    expect(svg).toContain("ccn-halftone-pat");
   });
 });

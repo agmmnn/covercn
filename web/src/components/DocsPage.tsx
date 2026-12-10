@@ -22,8 +22,11 @@ const EFFECTS = [
   { name: "zoom", aliases: "—", desc: "Punch zoom scale transition." },
   { name: "flip", aliases: "card", desc: "2D horizontal card flip (scaleX)." },
   { name: "stack", aliases: "deck", desc: "Card deck toss revealing the next image underneath." },
-  { name: "filmstrip", aliases: "marquee", desc: "Continuous seamless horizontal gallery ribbon." },
-  { name: "grid", aliases: "bento, collage", desc: "2×2 collage where cells cycle with staggered phases." },
+  { name: "filmstrip", aliases: "—", desc: "Continuous seamless horizontal gallery ribbon." },
+  { name: "grid", aliases: "collage", desc: "2×2 collage where cells cycle with staggered phases." },
+  { name: "compare", aliases: "before-after, split, diff", desc: "Animated Before/After wipe divider between 2 images (?before=&after=)." },
+  { name: "marquee", aliases: "wall, tilted", desc: "Tilted dual-row counter-scrolling infinite screenshot wall." },
+  { name: "bento", aliases: "—", desc: "Asymmetric 3-cell animated bento showcase using zero-duplication <use>." },
   { name: "parallax", aliases: "layers, depth, 2.5d", desc: "2.5D orbital camera parallax across stacked transparent layers." },
   { name: "parallax-dolly", aliases: "dolly", desc: "Cinematic dolly zoom where foreground surges toward the camera." },
   { name: "parallax-focus", aliases: "focus, rack-focus, dof", desc: "Parallax paired with alternating depth-of-field blur (rack focus)." },
@@ -53,6 +56,24 @@ const SLIDESHOW_PARAMS = [
   { name: "scene", def: "random", desc: "Pin a specific scene subdirectory name (e.g. blender-space)." },
   { name: "transition", def: "fade", desc: "Scene-to-scene transition for multi-scene parallax: fade, wipe, iris, none." },
   { name: "exclude", def: "—", desc: "Comma-separated filenames to hide from output (e.g. 05-hud.webp)." },
+  { name: "fx", def: "none", desc: "Universal FX overlay(s): rain, snow, fireflies, sheen, crt, grain, halftone, duotone, glitch." },
+  { name: "frame", def: "none", desc: "Auto mockup frame chrome: window (macOS), film (35mm), blueprint." },
+  { name: "before / after", def: "Before / After", desc: "Custom corner labels for effect=compare." },
+]
+
+const NEW_ENDPOINTS = [
+  {
+    name: "GET /generate",
+    desc: "Zero-asset procedural SVG cover (patterns: topo, circuit, grid, bauhaus, waves, matrix, stars, mesh; themes: light, dark, mint, obsidian, paper, midnight, amber; animate=0 for static).",
+  },
+  {
+    name: "GET /data/:owner/:repo",
+    desc: "Live GitHub repo data art (style: skyline, strata, seed; live stars, forks, languages & 52-week commit ridge). Append /stats for JSON.",
+  },
+  {
+    name: "GET /kinetic",
+    desc: "Animated CLI terminal typing demo (style=terminal) or masked kinetic headline reveal (style=headline).",
+  },
 ]
 
 const SINGLE_PARAMS = [
@@ -135,7 +156,7 @@ export function DocsPage({ origin, onNavigateStudio }: DocsPageProps) {
       <header className="mb-8 space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">Documentation</h1>
         <p className="text-sm text-muted-foreground">
-          Serve a random image or a CSS-animated SVG slideshow inside GitHub READMEs from GitHub folders, manifests, Gists, Releases, or direct HTTPS URLs.
+          Generate procedural SVG headers, live GitHub repo data art, kinetic CLI covers, 2.5D layered parallax scenes, animated slideshows, and FX-enhanced image covers for GitHub READMEs.
           Machine-readable docs are available at{" "}
           <a href="/llms.txt" className="font-mono text-foreground underline underline-offset-4">
             /llms.txt
@@ -147,6 +168,34 @@ export function DocsPage({ origin, onNavigateStudio }: DocsPageProps) {
           .
         </p>
       </header>
+
+      <section className="mb-8 space-y-4">
+        <h2 className="text-base font-semibold">Zero-Asset, Data-Art &amp; Kinetic Engines</h2>
+        <div className="space-y-2.5">
+          {NEW_ENDPOINTS.map((ep) => (
+            <div key={ep.name} className="rounded-xl border bg-card p-3.5">
+              <code className="font-mono text-xs font-semibold text-primary">{ep.name}</code>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{ep.desc}</p>
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3">
+          <CodeRow
+            label="Procedural Cover (zero images, static or animated)"
+            code={`![cover](${base}/generate?pattern=topo&theme=mint&title=covercn&badge=v2.0)`}
+          />
+          <CodeRow
+            label="Live GitHub Commit Skyline"
+            code={`![skyline](${base}/data/shadcn-ui/ui?style=skyline&theme=dark)`}
+          />
+          <CodeRow
+            label="Animated CLI Terminal"
+            code={`![cli](${base}/kinetic?style=terminal&cmd=bunx+covercn+init)`}
+          />
+        </div>
+      </section>
+
+      <Separator className="my-8" />
 
       <div className="space-y-8">
         {/* Image Sources */}

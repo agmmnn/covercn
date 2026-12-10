@@ -146,7 +146,7 @@ export function PreviewStage({
             >
               <RefreshCw className={cn("size-3", preview.loading && "animate-spin")} />
               <span className="hidden xs:inline sm:inline">
-                {mode === "parallax" ? "Reload" : "Roll"}
+                {mode === "slideshow" || mode === "single" ? "Roll" : "Reload"}
               </span>
             </Button>
 

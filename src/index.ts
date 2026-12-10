@@ -1,19 +1,25 @@
+import { parseDataArtOptions, renderDataArtSvg } from "./data-art";
 import { buildDemoSceneImages, DEMO_SCENES } from "./demo";
 import { renderLlmsTxt } from "./docs";
+import { parseGenerateOptions, renderGenerateSvg } from "./generate";
 import {
   getGistImages,
   getReleaseImages,
   getRepoImages,
+  getRepoStats,
   GitHubFetchError,
   validateGistId,
   validateRepoParams,
 } from "./github";
+import { parseKineticOptions, renderKineticSvg } from "./kinetic";
 import { renderLandingPage } from "./landing";
 import {
+  arrayBufferToBase64,
   buildMultiSceneParallaxSvg,
   buildSlideshowSvg,
   isParallaxEffect,
   parseSlideshowOptions,
+  renderSingleImageSvg,
   shuffleArray,
 } from "./slideshow";
 import { parseDirectUrlsFromParams } from "./sources";
@@ -155,7 +161,41 @@ export async function handleRequest(
   }
 
   if (pathname === "/health") {
-    return jsonResponse({ ok: true, app: "covercn", runtime: "cloudflare-workers", version: "1.0.0" });
+    return jsonResponse({ ok: true, app: "covercn", runtime: "cloudflare-workers", version: "2.0.0" });
+  }
+
+  // Zero-asset Procedural Cover Engine (/generate or /gen)
+  if (pathname === "/generate" || pathname === "/gen") {
+    const genOpts = parseGenerateOptions(url.searchParams);
+    const svg = renderGenerateSvg(genOpts);
+    return new Response(request.method === "HEAD" ? null : svg, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "X-Cache": "PROCEDURAL",
+        "X-Source": "generate",
+        "X-Slideshow-Effect": genOpts.pattern,
+        "Cache-Control": "public, max-age=300",
+        ...CORS_HEADERS,
+      },
+    });
+  }
+
+  // Kinetic Typography & Animated CLI Terminal Engine (/kinetic)
+  if (pathname === "/kinetic") {
+    const kinOpts = parseKineticOptions(url.searchParams);
+    const svg = renderKineticSvg(kinOpts);
+    return new Response(request.method === "HEAD" ? null : svg, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "X-Cache": "PROCEDURAL",
+        "X-Source": "kinetic",
+        "X-Slideshow-Effect": kinOpts.style,
+        "Cache-Control": "public, max-age=300",
+        ...CORS_HEADERS,
+      },
+    });
   }
 
   const rawSegments = pathname.split("/").filter(Boolean);
@@ -166,6 +206,53 @@ export async function handleRequest(
       return jsonResponse({ error: "Malformed URL path" }, 400);
     }
     segments.push(decoded);
+  }
+
+  // Live GitHub Repo Data-Art Engine (/data/:owner/:repo)
+  if (segments[0] === "data" && segments.length >= 3) {
+    const owner = segments[1];
+    const repo = segments[2];
+    const validation = validateRepoParams(owner, repo, "");
+    if (!validation.ok) {
+      return jsonResponse({ error: validation.error }, 400);
+    }
+    const bypass =
+      isTruthyParam(url.searchParams.get("nocache")) ||
+      isTruthyParam(url.searchParams.get("refresh"));
+    try {
+      const stats = await getRepoStats({
+        owner,
+        repo,
+        bypassCache: bypass,
+        env,
+        ctx,
+        fetchImpl: doFetch,
+      });
+      if (segments[3] === "stats") {
+        return jsonResponse(stats, 200, {
+          "X-Cache": stats.cacheStatus,
+          "X-Source": "github-data",
+        });
+      }
+      const dataOpts = parseDataArtOptions(url.searchParams);
+      const svg = renderDataArtSvg(stats, dataOpts);
+      return new Response(request.method === "HEAD" ? null : svg, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "X-Cache": stats.cacheStatus,
+          "X-Source": "github-data",
+          "X-Slideshow-Effect": dataOpts.style,
+          ...NO_CACHE_HEADERS,
+          ...CORS_HEADERS,
+        },
+      });
+    } catch (err) {
+      if (err instanceof GitHubFetchError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse({ error: "Failed to build repository data cover" }, 502);
+    }
   }
 
   // Built-in /demo/scenes source served straight from Cloudflare Static Assets (zero GitHub API calls!)
@@ -681,7 +768,7 @@ export async function handleRequest(
   const upstream = await doFetch(chosen.downloadUrl, {
     method: request.method,
     headers: {
-      "User-Agent": "random-repo-img-worker/2.0",
+      "User-Agent": "covercn-worker/2.0",
     },
   });
 
@@ -701,6 +788,29 @@ export async function handleRequest(
     upstreamType !== "application/octet-stream"
   ) {
     return jsonResponse({ error: `Upstream URL did not return an image (${upstreamType})` }, 415);
+  }
+
+  const singleOpts = parseSlideshowOptions(url.searchParams);
+  if (singleOpts.fx.length > 0 || singleOpts.frame !== "none") {
+    const buf = await upstream.arrayBuffer();
+    if (buf.byteLength > 0 && buf.byteLength <= 3_200_000) {
+      const mimeType = upstreamType.startsWith("image/") ? upstreamType : chosen.mimeType;
+      const svg = renderSingleImageSvg(
+        { name: chosen.name, mimeType, base64: arrayBufferToBase64(buf) },
+        singleOpts,
+      );
+      return new Response(request.method === "HEAD" ? null : svg, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "X-Cache": cacheStatus,
+          "X-Source": source,
+          "X-Random-Image": chosen.name,
+          ...NO_CACHE_HEADERS,
+          ...CORS_HEADERS,
+        },
+      });
+    }
   }
 
   const headers = new Headers({

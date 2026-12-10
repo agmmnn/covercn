@@ -1,8 +1,36 @@
-export type StudioMode = "parallax" | "slideshow" | "single"
+export type StudioMode = "parallax" | "slideshow" | "generate" | "data" | "kinetic" | "single"
+export type ImageStudioMode = "parallax" | "slideshow" | "single"
 export type SourceKind = "github" | "gist" | "releases" | "urls"
 export type SizePreset = "banner" | "wide" | "card" | "square" | "custom"
 export type FitMode = "cover" | "contain"
 export type CanvasBackdrop = "dots" | "github-light" | "github-dark"
+
+export type CoverFx =
+  | "rain"
+  | "snow"
+  | "fireflies"
+  | "sheen"
+  | "crt"
+  | "grain"
+  | "halftone"
+  | "duotone"
+  | "glitch"
+
+export type CoverFrame = "none" | "window" | "film" | "blueprint"
+
+export type GeneratePattern =
+  | "topo"
+  | "circuit"
+  | "grid"
+  | "bauhaus"
+  | "waves"
+  | "matrix"
+  | "stars"
+  | "mesh"
+
+export type CoverTheme = "light" | "dark" | "mint" | "obsidian" | "paper" | "midnight" | "amber"
+export type DataArtStyle = "skyline" | "strata" | "seed"
+export type KineticStyle = "terminal" | "headline"
 
 export type SlideshowEffect =
   | "none"
@@ -19,6 +47,9 @@ export type SlideshowEffect =
   | "stack"
   | "filmstrip"
   | "grid"
+  | "compare"
+  | "marquee"
+  | "bento"
 
 export type ParallaxStyle =
   | "parallax"
@@ -31,6 +62,57 @@ export type ParallaxStyle =
   | "parallax-vscroll"
 
 export type SceneTransition = "fade" | "wipe" | "iris" | "none"
+
+export const FX_OPTIONS: { value: CoverFx; label: string }[] = [
+  { value: "fireflies", label: "Fireflies" },
+  { value: "rain", label: "Rain" },
+  { value: "snow", label: "Snow" },
+  { value: "sheen", label: "Sheen" },
+  { value: "crt", label: "CRT" },
+  { value: "grain", label: "Grain" },
+  { value: "halftone", label: "Halftone" },
+  { value: "duotone", label: "Duotone" },
+  { value: "glitch", label: "Glitch" },
+]
+
+export const FRAME_OPTIONS: { value: CoverFrame; label: string }[] = [
+  { value: "none", label: "None" },
+  { value: "window", label: "macOS Window" },
+  { value: "film", label: "35mm Film" },
+  { value: "blueprint", label: "Blueprint" },
+]
+
+export const GENERATE_PATTERNS: { value: GeneratePattern; label: string; desc: string }[] = [
+  { value: "topo", label: "Topography", desc: "Flowing contour elevation rings" },
+  { value: "circuit", label: "PCB Circuit", desc: "Animated trace data pulses" },
+  { value: "grid", label: "Perspective Grid", desc: "Architectural horizon grid" },
+  { value: "bauhaus", label: "Kinetic Bauhaus", desc: "Rotating flat Swiss geometry" },
+  { value: "waves", label: "Paper Waves", desc: "5-layer swaying vector ridges" },
+  { value: "matrix", label: "Dot Matrix", desc: "Pulsing geometric radar field" },
+  { value: "stars", label: "Constellation", desc: "3-plane parallax star network" },
+  { value: "mesh", label: "Ribbon Lattice", desc: "Diagonal editorial ribbon stripes" },
+]
+
+export const THEME_OPTIONS: { value: CoverTheme; label: string; swatch: string }[] = [
+  { value: "light", label: "Light", swatch: "#f8fefb" },
+  { value: "mint", label: "Mint", swatch: "#effaf5" },
+  { value: "paper", label: "Paper", swatch: "#faf6ee" },
+  { value: "dark", label: "Dark", swatch: "#0d1117" },
+  { value: "obsidian", label: "Obsidian", swatch: "#090b0e" },
+  { value: "midnight", label: "Midnight", swatch: "#0b1020" },
+  { value: "amber", label: "Amber", swatch: "#16120d" },
+]
+
+export const DATA_ART_STYLES: { value: DataArtStyle; label: string; desc: string }[] = [
+  { value: "skyline", label: "Commit Skyline", desc: "52-week commits as parallax ridges" },
+  { value: "strata", label: "Language Strata", desc: "Code languages as swaying layers" },
+  { value: "seed", label: "Repo DNA Seed", desc: "Unique orbital hash geometry" },
+]
+
+export const KINETIC_STYLES: { value: KineticStyle; label: string; desc: string }[] = [
+  { value: "terminal", label: "CLI Terminal", desc: "Typewriter command + output demo" },
+  { value: "headline", label: "Kinetic Headline", desc: "Masked vertical phrase reveal" },
+]
 
 export const PARALLAX_STYLES: { value: ParallaxStyle; label: string; desc: string }[] = [
   { value: "parallax", label: "2.5D Orbital", desc: "Smooth elliptical depth drift" },
@@ -58,6 +140,8 @@ export interface SingleConfig {
   pinnedIndex: number | null
   redirect: boolean
   nocache: boolean
+  fx: CoverFx[]
+  frame: CoverFrame
   excluded: string[]
 }
 
@@ -76,6 +160,10 @@ export interface SlideshowConfig {
   dots: boolean
   caption: boolean
   shuffle: boolean
+  beforeLabel: string
+  afterLabel: string
+  fx: CoverFx[]
+  frame: CoverFrame
   excluded: string[]
 }
 
@@ -94,7 +182,58 @@ export interface ParallaxConfig {
   fit: FitMode
   radius: number
   bg: string
+  fx: CoverFx[]
+  frame: CoverFrame
   excluded: string[]
+}
+
+export interface GenerateConfig {
+  pattern: GeneratePattern
+  theme: CoverTheme
+  title: string
+  subtitle: string
+  badge: string
+  align: "center" | "left"
+  animate: boolean
+  duration: number
+  accent: string
+  sizePreset: SizePreset
+  width: number
+  height: number
+  radius: number
+  fx: CoverFx[]
+  frame: CoverFrame
+}
+
+export interface DataArtConfig {
+  repoInput: string
+  style: DataArtStyle
+  theme: CoverTheme
+  hud: boolean
+  animate: boolean
+  sizePreset: SizePreset
+  width: number
+  height: number
+  radius: number
+  fx: CoverFx[]
+  frame: CoverFrame
+}
+
+export interface KineticConfig {
+  style: KineticStyle
+  theme: CoverTheme
+  cmd: string
+  prompt: string
+  linesInput: string
+  badge: string
+  subtitle: string
+  duration: number
+  sizePreset: SizePreset
+  width: number
+  height: number
+  radius: number
+  fx: CoverFx[]
+  frame: CoverFrame
 }
 
 export interface StudioState {
@@ -102,6 +241,9 @@ export interface StudioState {
   single: SingleConfig
   slideshow: SlideshowConfig
   parallax: ParallaxConfig
+  generate: GenerateConfig
+  data: DataArtConfig
+  kinetic: KineticConfig
 }
 
 export interface SourceAsset {
@@ -111,6 +253,10 @@ export interface SourceAsset {
   size: number
   sha: string
   mimeType: string
+}
+
+export function isImageStudioMode(mode: StudioMode): mode is ImageStudioMode {
+  return mode === "parallax" || mode === "slideshow" || mode === "single"
 }
 
 export const SIZE_PRESETS: Record<
@@ -153,12 +299,15 @@ export const SLIDESHOW_EFFECT_GROUPS: {
     ],
   },
   {
-    group: "Creative",
+    group: "Layouts & Compare",
     items: [
-      { value: "flip", label: "Card Flip" },
-      { value: "stack", label: "Card Stack" },
+      { value: "compare", label: "Before / After" },
+      { value: "marquee", label: "Tilted Marquee" },
+      { value: "bento", label: "Animated Bento" },
       { value: "filmstrip", label: "Filmstrip" },
       { value: "grid", label: "Grid (2×2)" },
+      { value: "flip", label: "Card Flip" },
+      { value: "stack", label: "Card Stack" },
     ],
   },
 ]
@@ -209,6 +358,8 @@ export const INITIAL_STUDIO_STATE: StudioState = {
     fit: "cover",
     radius: 12,
     bg: "0d1117",
+    fx: [],
+    frame: "none",
     excluded: [],
   },
   slideshow: {
@@ -229,7 +380,58 @@ export const INITIAL_STUDIO_STATE: StudioState = {
     dots: true,
     caption: false,
     shuffle: true,
+    beforeLabel: "Before",
+    afterLabel: "After",
+    fx: [],
+    frame: "none",
     excluded: [],
+  },
+  generate: {
+    pattern: "topo",
+    theme: "mint",
+    title: "covercn",
+    subtitle: "Dynamic SVG covers, 2.5D parallax & procedural headers for GitHub",
+    badge: "v2.0 · edge-native",
+    align: "center",
+    animate: true,
+    duration: 10,
+    accent: "",
+    sizePreset: "wide",
+    width: 900,
+    height: 360,
+    radius: 12,
+    fx: [],
+    frame: "none",
+  },
+  data: {
+    repoInput: "shadcn-ui/ui",
+    style: "skyline",
+    theme: "dark",
+    hud: true,
+    animate: true,
+    sizePreset: "wide",
+    width: 900,
+    height: 360,
+    radius: 12,
+    fx: [],
+    frame: "none",
+  },
+  kinetic: {
+    style: "terminal",
+    theme: "obsidian",
+    cmd: "bunx covercn init --mode parallax",
+    prompt: "$",
+    linesInput:
+      "✓ Connected Cloudflare Edge Worker (0ms cold start)\n✓ Built 2.5D layered SVG · 17 transitions · 9 FX filters\n→ Ready for GitHub README via camo.githubusercontent.com",
+    badge: "zsh — covercn",
+    subtitle: "Animated SVG covers for GitHub READMEs",
+    duration: 7.5,
+    sizePreset: "wide",
+    width: 900,
+    height: 360,
+    radius: 12,
+    fx: [],
+    frame: "none",
   },
   single: {
     source: makeSource(
@@ -239,6 +441,8 @@ export const INITIAL_STUDIO_STATE: StudioState = {
     pinnedIndex: null,
     redirect: false,
     nocache: false,
+    fx: [],
+    frame: "none",
     excluded: [],
   },
 }
@@ -403,16 +607,165 @@ function buildSourceBaseUrls(
   return { imgUrl, listUrl, label: `${urls.length} direct URLs` }
 }
 
+function buildPictureSnippet(baseUrl: URL, label: string, usesThemeParam: boolean): string {
+  const darkUrl = new URL(baseUrl.toString())
+  const lightUrl = new URL(baseUrl.toString())
+
+  if (usesThemeParam) {
+    const cur = (baseUrl.searchParams.get("theme") ?? "").toLowerCase()
+    const isCurDark = cur === "dark" || cur === "obsidian" || cur === "midnight" || cur === "amber"
+    const isCurLight = cur === "light" || cur === "mint" || cur === "paper"
+    darkUrl.searchParams.set("theme", isCurDark ? cur : "obsidian")
+    lightUrl.searchParams.set("theme", isCurLight ? cur : "mint")
+  } else {
+    darkUrl.searchParams.set("bg", "0d1117")
+    lightUrl.searchParams.set("bg", "ffffff")
+  }
+
+  return `<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="${darkUrl.toString()}" />
+  <source media="(prefers-color-scheme: light)" srcset="${lightUrl.toString()}" />
+  <img alt="${label}" src="${lightUrl.toString()}" />
+</picture>`
+}
+
 export interface BuiltOutput {
   imageUrl: string
   listUrl: string
   detailsListUrl: string
   markdown: string
   html: string
+  pictureHtml: string
   label: string
 }
 
 export function buildStudioOutput(state: StudioState, origin: string): BuiltOutput | null {
+  const cleanOrigin = origin.replace(/\/+$/, "")
+
+  // 1) Procedural Generate mode
+  if (state.mode === "generate") {
+    const cfg = state.generate
+    const imgUrl = new URL(`${cleanOrigin}/generate`)
+    if (cfg.pattern !== "topo") imgUrl.searchParams.set("pattern", cfg.pattern)
+    if (cfg.theme !== "light") imgUrl.searchParams.set("theme", cfg.theme)
+    if (cfg.title.trim()) imgUrl.searchParams.set("title", cfg.title.trim())
+    else imgUrl.searchParams.set("title", "")
+    if (cfg.subtitle.trim()) imgUrl.searchParams.set("subtitle", cfg.subtitle.trim())
+    if (cfg.badge.trim()) imgUrl.searchParams.set("badge", cfg.badge.trim())
+    if (cfg.align !== "center") imgUrl.searchParams.set("align", cfg.align)
+    if (!cfg.animate) imgUrl.searchParams.set("animate", "0")
+    if (cfg.duration !== 10) imgUrl.searchParams.set("duration", String(cfg.duration))
+    const cleanAcc = cfg.accent.trim().replace(/^#/, "")
+    if (/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(cleanAcc)) {
+      imgUrl.searchParams.set("accent", cleanAcc)
+    }
+
+    const dims =
+      cfg.sizePreset === "custom"
+        ? { width: cfg.width, height: cfg.height }
+        : SIZE_PRESETS[cfg.sizePreset]
+    if (dims.width !== 900) imgUrl.searchParams.set("w", String(dims.width))
+    if (dims.height !== 360) imgUrl.searchParams.set("h", String(dims.height))
+    if (cfg.radius !== 12) imgUrl.searchParams.set("radius", String(cfg.radius))
+    if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
+    if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
+
+    const label = cfg.title.trim() || "covercn"
+    const finalUrl = imgUrl.toString()
+    return {
+      imageUrl: finalUrl,
+      listUrl: "",
+      detailsListUrl: "",
+      markdown: `![${label}](${finalUrl})`,
+      html: `<img src="${finalUrl}" alt="${label}" />`,
+      pictureHtml: buildPictureSnippet(imgUrl, label, true),
+      label,
+    }
+  }
+
+  // 2) Live GitHub Data-Art mode
+  if (state.mode === "data") {
+    const cfg = state.data
+    const parsed = parseGitHubInput(cfg.repoInput)
+    if (!parsed) return null
+    const imgUrl = new URL(`${cleanOrigin}/data/${parsed.owner}/${parsed.repo}`)
+    if (cfg.style !== "skyline") imgUrl.searchParams.set("style", cfg.style)
+    if (cfg.theme !== "dark") imgUrl.searchParams.set("theme", cfg.theme)
+    if (!cfg.hud) imgUrl.searchParams.set("hud", "0")
+    if (!cfg.animate) imgUrl.searchParams.set("animate", "0")
+    const dims =
+      cfg.sizePreset === "custom"
+        ? { width: cfg.width, height: cfg.height }
+        : SIZE_PRESETS[cfg.sizePreset]
+    if (dims.width !== 900) imgUrl.searchParams.set("w", String(dims.width))
+    if (dims.height !== 360) imgUrl.searchParams.set("h", String(dims.height))
+    if (cfg.radius !== 12) imgUrl.searchParams.set("radius", String(cfg.radius))
+    if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
+    if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
+
+    const label = `${parsed.owner}/${parsed.repo}`
+    const finalUrl = imgUrl.toString()
+    return {
+      imageUrl: finalUrl,
+      listUrl: `${cleanOrigin}/data/${parsed.owner}/${parsed.repo}/stats`,
+      detailsListUrl: "",
+      markdown: `![${label}](${finalUrl})`,
+      html: `<img src="${finalUrl}" alt="${label}" />`,
+      pictureHtml: buildPictureSnippet(imgUrl, label, true),
+      label,
+    }
+  }
+
+  // 3) Kinetic Typography & CLI Terminal mode
+  if (state.mode === "kinetic") {
+    const cfg = state.kinetic
+    const imgUrl = new URL(`${cleanOrigin}/kinetic`)
+    if (cfg.style !== "terminal") imgUrl.searchParams.set("style", cfg.style)
+    const defaultTheme: CoverTheme = cfg.style === "terminal" ? "obsidian" : "light"
+    if (cfg.theme !== defaultTheme) imgUrl.searchParams.set("theme", cfg.theme)
+    if (cfg.style === "terminal") {
+      if (cfg.cmd.trim()) imgUrl.searchParams.set("cmd", cfg.cmd.trim())
+      if (cfg.prompt.trim() && cfg.prompt.trim() !== "$") {
+        imgUrl.searchParams.set("prompt", cfg.prompt.trim())
+      }
+    }
+    const cleanLines = cfg.linesInput
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 5)
+    if (cleanLines.length > 0) {
+      imgUrl.searchParams.set("lines", cleanLines.join("|"))
+    }
+    if (cfg.badge.trim()) imgUrl.searchParams.set("badge", cfg.badge.trim())
+    if (cfg.style === "headline" && cfg.subtitle.trim()) {
+      imgUrl.searchParams.set("subtitle", cfg.subtitle.trim())
+    }
+    if (cfg.duration !== 7.5) imgUrl.searchParams.set("duration", String(cfg.duration))
+    const dims =
+      cfg.sizePreset === "custom"
+        ? { width: cfg.width, height: cfg.height }
+        : SIZE_PRESETS[cfg.sizePreset]
+    if (dims.width !== 900) imgUrl.searchParams.set("w", String(dims.width))
+    if (dims.height !== 360) imgUrl.searchParams.set("h", String(dims.height))
+    if (cfg.radius !== 12) imgUrl.searchParams.set("radius", String(cfg.radius))
+    if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
+    if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
+
+    const label = cfg.badge.trim() || "covercn"
+    const finalUrl = imgUrl.toString()
+    return {
+      imageUrl: finalUrl,
+      listUrl: "",
+      detailsListUrl: "",
+      markdown: `![${label}](${finalUrl})`,
+      html: `<img src="${finalUrl}" alt="${label}" />`,
+      pictureHtml: buildPictureSnippet(imgUrl, label, true),
+      label,
+    }
+  }
+
+  // 4) Image-backed modes: parallax, slideshow, single
   const activeSource =
     state.mode === "parallax"
       ? state.parallax.source
@@ -434,6 +787,8 @@ export function buildStudioOutput(state: StudioState, origin: string): BuiltOutp
     }
     if (cfg.redirect) imgUrl.searchParams.set("redirect", "1")
     if (cfg.nocache && cfg.source.kind !== "urls") imgUrl.searchParams.set("nocache", "1")
+    if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
+    if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
     if (cfg.excluded.length > 0) imgUrl.searchParams.set("exclude", cfg.excluded.join(","))
   } else if (state.mode === "slideshow") {
     const cfg = state.slideshow
@@ -458,6 +813,16 @@ export function buildStudioOutput(state: StudioState, origin: string): BuiltOutp
     if (!cfg.dots) imgUrl.searchParams.set("dots", "0")
     if (cfg.caption) imgUrl.searchParams.set("caption", "1")
     if (!cfg.shuffle) imgUrl.searchParams.set("shuffle", "0")
+    if (cfg.effect === "compare") {
+      if (cfg.beforeLabel.trim() && cfg.beforeLabel.trim() !== "Before") {
+        imgUrl.searchParams.set("before", cfg.beforeLabel.trim())
+      }
+      if (cfg.afterLabel.trim() && cfg.afterLabel.trim() !== "After") {
+        imgUrl.searchParams.set("after", cfg.afterLabel.trim())
+      }
+    }
+    if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
+    if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
     if (cfg.excluded.length > 0) imgUrl.searchParams.set("exclude", cfg.excluded.join(","))
   } else {
     const cfg = state.parallax
@@ -493,6 +858,8 @@ export function buildStudioOutput(state: StudioState, origin: string): BuiltOutp
 
     const cleanBg = cfg.bg.trim().replace(/^#/, "")
     if (cleanBg && cleanBg.toLowerCase() !== "0d1117") imgUrl.searchParams.set("bg", cleanBg)
+    if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
+    if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
     if (cfg.excluded.length > 0) imgUrl.searchParams.set("exclude", cfg.excluded.join(","))
   }
 
@@ -503,6 +870,7 @@ export function buildStudioOutput(state: StudioState, origin: string): BuiltOutp
     detailsListUrl: detailsUrl.toString(),
     markdown: `![${label}](${finalUrl})`,
     html: `<img src="${finalUrl}" alt="${label}" />`,
+    pictureHtml: buildPictureSnippet(imgUrl, label, false),
     label,
   }
 }

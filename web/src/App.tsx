@@ -1,9 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Image as ImageIcon, Layers, Moon, Play, Sun } from "lucide-react"
+import {
+  Activity,
+  Image as ImageIcon,
+  Layers,
+  Moon,
+  Play,
+  Sparkles,
+  Sun,
+  Terminal,
+} from "lucide-react"
 
 import { DocsPage } from "@/components/DocsPage"
 import { IncludedAssetsTray } from "@/components/studio/IncludedAssetsTray"
 import {
+  DataArtInspector,
+  GenerateInspector,
+  KineticInspector,
   ParallaxInspector,
   SingleInspector,
   SlideshowInspector,
@@ -17,9 +29,13 @@ import { useStudioPreview } from "@/hooks/useStudioPreview"
 import {
   buildStudioOutput,
   INITIAL_STUDIO_STATE,
+  isImageStudioMode,
   SAMPLE_DIRECT_URLS,
   SAMPLE_LAYER_DIRECT_URLS,
   type CanvasBackdrop,
+  type DataArtConfig,
+  type GenerateConfig,
+  type KineticConfig,
   type ParallaxConfig,
   type SingleConfig,
   type SlideshowConfig,
@@ -60,8 +76,26 @@ const MODE_META: {
   {
     id: "slideshow",
     label: "Slideshow",
-    tagline: "14 CSS-animated transitions",
+    tagline: "17 transitions, Compare & Marquee",
     icon: Play,
+  },
+  {
+    id: "generate",
+    label: "Generate",
+    tagline: "Zero-asset procedural SVG covers",
+    icon: Sparkles,
+  },
+  {
+    id: "data",
+    label: "Data Art",
+    tagline: "Live GitHub repo DNA & skyline",
+    icon: Activity,
+  },
+  {
+    id: "kinetic",
+    label: "Kinetic",
+    tagline: "Animated CLI terminal & headlines",
+    icon: Terminal,
   },
   {
     id: "single",
@@ -117,43 +151,44 @@ export function App() {
   const { preview, pool } = useStudioPreview(route === "studio" ? built : null, rollSeed)
 
   const activeMode = state.mode
-  const activeSource =
-    activeMode === "parallax"
+  const isImageMode = isImageStudioMode(activeMode)
+  const activeSource: SourceConfig | null = isImageMode
+    ? activeMode === "parallax"
       ? state.parallax.source
       : activeMode === "slideshow"
         ? state.slideshow.source
         : state.single.source
-  const activeExcluded =
-    activeMode === "parallax"
+    : null
+
+  const activeExcluded: string[] = isImageMode
+    ? activeMode === "parallax"
       ? state.parallax.excluded
       : activeMode === "slideshow"
         ? state.slideshow.excluded
         : state.single.excluded
+    : []
 
-  const updateSource = useCallback(
-    (patch: Partial<SourceConfig>) => {
-      setState((prev) => {
-        const m = prev.mode
-        const current = prev[m]
-        const sourceChanged =
-          patch.kind !== undefined ||
-          patch.repoInput !== undefined ||
-          patch.gistInput !== undefined ||
-          patch.releasesInput !== undefined
-        return {
-          ...prev,
-          [m]: {
-            ...current,
-            source: { ...current.source, ...patch },
-            // Clear exclusions / pinned index when switching to a brand new source
-            ...(sourceChanged ? { excluded: [] } : {}),
-            ...(m === "single" && sourceChanged ? { pinnedIndex: null } : {}),
-          },
-        }
-      })
-    },
-    [],
-  )
+  const updateSource = useCallback((patch: Partial<SourceConfig>) => {
+    setState((prev) => {
+      const m = prev.mode
+      if (!isImageStudioMode(m)) return prev
+      const current = prev[m]
+      const sourceChanged =
+        patch.kind !== undefined ||
+        patch.repoInput !== undefined ||
+        patch.gistInput !== undefined ||
+        patch.releasesInput !== undefined
+      return {
+        ...prev,
+        [m]: {
+          ...current,
+          source: { ...current.source, ...patch },
+          ...(sourceChanged ? { excluded: [] } : {}),
+          ...(m === "single" && sourceChanged ? { pinnedIndex: null } : {}),
+        },
+      }
+    })
+  }, [])
 
   const handleResetSample = useCallback(() => {
     setState((prev) => {
@@ -189,20 +224,23 @@ export function App() {
           },
         }
       }
-      return {
-        ...prev,
-        single: {
-          ...prev.single,
-          source: {
-            ...prev.single.source,
-            repoInput: "https://github.com/agmmnn/random-repo-img/tree/master/sample_imgs",
-            ref: "",
-            directUrlsInput: SAMPLE_DIRECT_URLS,
+      if (prev.mode === "single") {
+        return {
+          ...prev,
+          single: {
+            ...prev.single,
+            source: {
+              ...prev.single.source,
+              repoInput: "https://github.com/agmmnn/random-repo-img/tree/master/sample_imgs",
+              ref: "",
+              directUrlsInput: SAMPLE_DIRECT_URLS,
+            },
+            pinnedIndex: null,
+            excluded: [],
           },
-          pinnedIndex: null,
-          excluded: [],
-        },
+        }
       }
+      return prev
     })
     setRollSeed(Date.now())
   }, [])
@@ -219,9 +257,22 @@ export function App() {
     setState((prev) => ({ ...prev, single: { ...prev.single, ...patch } }))
   }, [])
 
+  const updateGenerate = useCallback((patch: Partial<GenerateConfig>) => {
+    setState((prev) => ({ ...prev, generate: { ...prev.generate, ...patch } }))
+  }, [])
+
+  const updateData = useCallback((patch: Partial<DataArtConfig>) => {
+    setState((prev) => ({ ...prev, data: { ...prev.data, ...patch } }))
+  }, [])
+
+  const updateKinetic = useCallback((patch: Partial<KineticConfig>) => {
+    setState((prev) => ({ ...prev, kinetic: { ...prev.kinetic, ...patch } }))
+  }, [])
+
   const handleToggleExclude = useCallback((name: string) => {
     setState((prev) => {
       const m = prev.mode
+      if (!isImageStudioMode(m)) return prev
       const list = prev[m].excluded
       const exists = list.some((n) => n.toLowerCase() === name.toLowerCase())
       const next = exists
@@ -238,10 +289,13 @@ export function App() {
   }, [])
 
   const handleClearExclusions = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      [prev.mode]: { ...prev[prev.mode], excluded: [] },
-    }))
+    setState((prev) => {
+      if (!isImageStudioMode(prev.mode)) return prev
+      return {
+        ...prev,
+        [prev.mode]: { ...prev[prev.mode], excluded: [] },
+      }
+    })
   }, [])
 
   return (
@@ -325,8 +379,8 @@ export function App() {
       ) : (
         <main id="studio" className="mx-auto w-full max-w-[1260px] flex-1 px-3 py-4 sm:px-6 sm:py-6">
           {/* Top Mode Bar + Docs link */}
-          <div className="mb-4 flex flex-col justify-between gap-2.5 sm:mb-5 sm:flex-row sm:items-center">
-            <div className="grid w-full grid-cols-3 gap-1 rounded-xl border bg-card p-1 sm:inline-flex sm:w-fit sm:items-center">
+          <div className="mb-4 flex flex-col justify-between gap-2.5 sm:mb-5 xl:flex-row xl:items-center">
+            <div className="grid w-full grid-cols-3 gap-1 rounded-xl border bg-card p-1 sm:inline-flex sm:w-fit sm:flex-wrap sm:items-center">
               {MODE_META.map((m) => {
                 const Icon = m.icon
                 const active = activeMode === m.id
@@ -336,7 +390,7 @@ export function App() {
                     type="button"
                     onClick={() => setState((prev) => ({ ...prev, mode: m.id }))}
                     className={cn(
-                      "inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors sm:px-3.5 sm:gap-2",
+                      "inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition-colors sm:px-3 sm:gap-1.5",
                       active
                         ? "bg-primary text-primary-foreground"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -349,7 +403,7 @@ export function App() {
               })}
             </div>
 
-            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground sm:justify-end">
+            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground xl:justify-end">
               <span>{MODE_META.find((m) => m.id === activeMode)?.tagline}</span>
               <a
                 href="/docs"
@@ -364,23 +418,26 @@ export function App() {
             </div>
           </div>
 
-          {/* 2-Column Studio Workspace (Preview FIRST on mobile, Left Inspector + Right Stage on desktop) */}
-          <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[316px_1fr]">
-            {/* Left Mode-Specific Inspector (order-2 on mobile so preview appears first!) */}
+          {/* 2-Column Studio Workspace */}
+          <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[324px_1fr]">
+            {/* Left Mode-Specific Inspector */}
             <aside className="order-2 rounded-xl border bg-card p-3.5 sm:p-4 lg:order-1">
               <div className="space-y-4">
-                <SourcePanel
-                  mode={activeMode}
-                  source={activeSource}
-                  valid={Boolean(built)}
-                  assets={pool.assets}
-                  poolLoading={pool.loading}
-                  poolError={pool.error}
-                  onChange={updateSource}
-                  onResetSample={handleResetSample}
-                />
-
-                <Separator />
+                {activeSource && (
+                  <>
+                    <SourcePanel
+                      mode={activeMode}
+                      source={activeSource}
+                      valid={Boolean(built)}
+                      assets={pool.assets}
+                      poolLoading={pool.loading}
+                      poolError={pool.error}
+                      onChange={updateSource}
+                      onResetSample={handleResetSample}
+                    />
+                    <Separator />
+                  </>
+                )}
 
                 {activeMode === "parallax" && (
                   <ParallaxInspector
@@ -398,6 +455,18 @@ export function App() {
                   <SlideshowInspector config={state.slideshow} onChange={updateSlideshow} />
                 )}
 
+                {activeMode === "generate" && (
+                  <GenerateInspector config={state.generate} onChange={updateGenerate} />
+                )}
+
+                {activeMode === "data" && (
+                  <DataArtInspector config={state.data} onChange={updateData} />
+                )}
+
+                {activeMode === "kinetic" && (
+                  <KineticInspector config={state.kinetic} onChange={updateKinetic} />
+                )}
+
                 {activeMode === "single" && (
                   <SingleInspector
                     config={state.single}
@@ -408,7 +477,7 @@ export function App() {
               </div>
             </aside>
 
-            {/* Right Main Column: Preview Stage + Included Assets/Layers Tray + Output Dock (order-1 on mobile!) */}
+            {/* Right Main Column: Preview Stage + Included Assets Tray + Output Dock */}
             <section className="order-1 flex min-w-0 flex-col gap-3 sm:gap-3.5 lg:order-2">
               <PreviewStage
                 mode={activeMode}
@@ -419,18 +488,20 @@ export function App() {
                 onRoll={() => setRollSeed(Date.now())}
               />
 
-              <IncludedAssetsTray
-                mode={activeMode}
-                assets={pool.assets}
-                includedNames={preview.includedNames}
-                excludedNames={activeExcluded}
-                pinnedIndex={state.single.pinnedIndex}
-                parallaxIntensity={state.parallax.intensity}
-                parallaxWidth={state.parallax.width}
-                onToggleExclude={handleToggleExclude}
-                onClearExclusions={handleClearExclusions}
-                onPinSingleIndex={(idx) => updateSingle({ pinnedIndex: idx })}
-              />
+              {isImageMode && (
+                <IncludedAssetsTray
+                  mode={activeMode}
+                  assets={pool.assets}
+                  includedNames={preview.includedNames}
+                  excludedNames={activeExcluded}
+                  pinnedIndex={state.single.pinnedIndex}
+                  parallaxIntensity={state.parallax.intensity}
+                  parallaxWidth={state.parallax.width}
+                  onToggleExclude={handleToggleExclude}
+                  onClearExclusions={handleClearExclusions}
+                  onPinSingleIndex={(idx) => updateSingle({ pinnedIndex: idx })}
+                />
+              )}
 
               <OutputDock built={built} />
             </section>
@@ -448,7 +519,7 @@ export function App() {
               </span>
               <span>covercn</span>
             </div>
-            <p>Dynamic 2.5D parallax scenes, animated SVG slideshows &amp; image covers for GitHub READMEs.</p>
+            <p>Dynamic 2.5D parallax, procedural headers, live repo data art, kinetic CLI &amp; animated SVG covers for GitHub READMEs.</p>
             <p>Inspired by shadcn · Powered by Cloudflare Workers</p>
           </div>
 
@@ -496,12 +567,22 @@ export function App() {
                 </li>
                 <li>
                   <a
+                    href="/generate?pattern=topo&theme=mint&title=covercn"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-foreground"
+                  >
+                    Procedural Demo
+                  </a>
+                </li>
+                <li>
+                  <a
                     href="/demo/scenes?mode=parallax&scenes=4&w=900&h=360"
                     target="_blank"
                     rel="noreferrer"
                     className="hover:text-foreground"
                   >
-                    Live 4-Scene Demo
+                    4-Scene Parallax
                   </a>
                 </li>
               </ul>

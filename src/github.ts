@@ -1,9 +1,11 @@
+import { colorForLanguage } from "./data-art";
+import { createPrng, hashString } from "./fx";
 import {
   extractImageUrlsFromManifest,
   getMimeTypeFromFilename,
   isManifestFilename,
 } from "./sources";
-import type { Env, RepoImage, RepoImagesResult, RepoSubdir } from "./types";
+import type { Env, RepoImage, RepoImagesResult, RepoStatsData, RepoSubdir } from "./types";
 
 const VALID_GH_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 const VALID_GIST_ID = /^[a-fA-F0-9]{6,64}$/;
@@ -19,11 +21,13 @@ interface MemoryCacheEntry {
 }
 
 const memoryCache = new Map<string, MemoryCacheEntry>();
+const statsMemoryCache = new Map<string, { data: RepoStatsData; expiresAt: number }>();
 const tokenCooldowns = new Map<string, number>();
 let roundRobinCursor = Math.floor(Math.random() * 1024);
 
 export function clearMemoryCache(): void {
   memoryCache.clear();
+  statsMemoryCache.clear();
   tokenCooldowns.clear();
 }
 
@@ -622,4 +626,144 @@ export async function getReleaseImages(
 
   await writeToCaches(cacheKey, images, "github-releases", env, ttlSeconds, ctx);
   return { images, cacheStatus: "MISS", source: "github-releases" };
+}
+
+export interface FetchRepoStatsOptions {
+  owner: string;
+  repo: string;
+  bypassCache?: boolean;
+  env: Env;
+  ctx?: ExecutionContext;
+  fetchImpl?: typeof fetch;
+}
+
+interface GitHubRepoMeta {
+  description?: string | null;
+  stargazers_count?: number;
+  forks_count?: number;
+  open_issues_count?: number;
+  language?: string | null;
+}
+
+interface GitHubCommitActivityWeek {
+  total?: number;
+}
+
+export async function getRepoStats(opts: FetchRepoStatsOptions): Promise<RepoStatsData> {
+  const { owner, repo, bypassCache = false, env, ctx } = opts;
+  const doFetch = opts.fetchImpl ?? fetch;
+  const ttlSeconds = getCacheTtl(env);
+  const cacheKey = `gh:stats:v1:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+
+  if (!bypassCache) {
+    const mem = statsMemoryCache.get(cacheKey);
+    if (mem && mem.expiresAt > Date.now()) {
+      return { ...mem.data, cacheStatus: "HIT-MEMORY" };
+    }
+    if (mem) statsMemoryCache.delete(cacheKey);
+
+    if (env.CACHE) {
+      try {
+        const kvVal = await env.CACHE.get<RepoStatsData>(cacheKey, "json");
+        if (kvVal && kvVal.owner && kvVal.repo) {
+          statsMemoryCache.set(cacheKey, { data: kvVal, expiresAt: Date.now() + ttlSeconds * 1000 });
+          return { ...kvVal, cacheStatus: "HIT-KV" };
+        }
+      } catch {
+        // ignore transient KV error
+      }
+    }
+  }
+
+  const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const [metaRes, langRes, activityRes, releaseRes] = await Promise.all([
+    fetchGitHubWithPool(base, env, doFetch),
+    fetchGitHubWithPool(`${base}/languages`, env, doFetch).catch(() => null),
+    fetchGitHubWithPool(`${base}/stats/commit_activity`, env, doFetch).catch(() => null),
+    fetchGitHubWithPool(`${base}/releases/latest`, env, doFetch).catch(() => null),
+  ]);
+
+  if (!metaRes.ok) {
+    handleGitHubErrorStatus(metaRes, "Repository not found on GitHub");
+  }
+
+  const meta = (await metaRes.json()) as GitHubRepoMeta;
+
+  let languages: RepoStatsData["languages"] = [];
+  if (langRes && langRes.ok) {
+    try {
+      const rawLangs = (await langRes.json()) as Record<string, number>;
+      const entries = Object.entries(rawLangs).filter(([, b]) => typeof b === "number" && b > 0);
+      const totalBytes = entries.reduce((sum, [, b]) => sum + b, 0);
+      if (totalBytes > 0) {
+        languages = entries
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8)
+          .map(([name, bytes], i) => ({
+            name,
+            bytes,
+            share: bytes / totalBytes,
+            color: colorForLanguage(name, i),
+          }));
+      }
+    } catch {
+      // ignore language parse failure
+    }
+  }
+
+  let weeklyCommits: number[] = [];
+  if (activityRes && activityRes.status === 200) {
+    try {
+      const rawWeeks = (await activityRes.json()) as GitHubCommitActivityWeek[];
+      if (Array.isArray(rawWeeks) && rawWeeks.length > 0) {
+        weeklyCommits = rawWeeks.map((w) => (typeof w.total === "number" ? w.total : 0));
+      }
+    } catch {
+      // ignore activity parse failure
+    }
+  }
+
+  // Fallback waveform when GitHub returns 202 Accepted (still computing stats) or repo is quiet
+  if (weeklyCommits.length < 12) {
+    const rng = createPrng(hashString(`${owner}/${repo}|commits`));
+    const scale = Math.max(6, Math.min(40, Math.round(Math.log2((meta.stargazers_count ?? 10) + 4) * 5)));
+    weeklyCommits = Array.from({ length: 52 }, (_, i) =>
+      Math.max(1, Math.round(rng() * scale + Math.sin(i * 0.28) * (scale * 0.35) + (i > 40 ? scale * 0.25 : 0))),
+    );
+  }
+
+  let latestRelease: string | null = null;
+  if (releaseRes && releaseRes.ok) {
+    try {
+      const rel = (await releaseRes.json()) as { tag_name?: string };
+      if (rel.tag_name) latestRelease = rel.tag_name;
+    } catch {
+      // ignore
+    }
+  }
+
+  const data: RepoStatsData = {
+    owner,
+    repo,
+    description: meta.description ?? "",
+    stars: typeof meta.stargazers_count === "number" ? meta.stargazers_count : 0,
+    forks: typeof meta.forks_count === "number" ? meta.forks_count : 0,
+    openIssues: typeof meta.open_issues_count === "number" ? meta.open_issues_count : 0,
+    primaryLanguage: meta.language ?? languages[0]?.name ?? "",
+    languages,
+    weeklyCommits,
+    latestRelease,
+    cacheStatus: "MISS",
+  };
+
+  statsMemoryCache.set(cacheKey, { data, expiresAt: Date.now() + ttlSeconds * 1000 });
+  if (env.CACHE) {
+    const writePromise = env.CACHE.put(cacheKey, JSON.stringify(data), {
+      expirationTtl: ttlSeconds,
+    }).catch(() => {});
+    if (ctx) ctx.waitUntil(writePromise);
+    else await writePromise;
+  }
+
+  return data;
 }
