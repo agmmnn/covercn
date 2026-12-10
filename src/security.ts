@@ -78,9 +78,9 @@ export function isUpstreamRoute(pathname: string): boolean {
 
 /**
  * GitHub's Camo image proxy fetches every README image from a small shared IP pool, so a
- * per-IP limit would break popular READMEs. Camo-looking requests share one dedicated,
- * higher-limit bucket instead. The User-Agent is spoofable, so this is never a full
- * exemption: spoofed requests compete for the same bucket and can't bypass the render cache.
+ * per-IP limit would break popular READMEs. Camo-looking requests get a higher per-IP limit
+ * instead. The User-Agent is spoofable, so this is never an exemption: spoofed requests are
+ * still limited per source IP and can't bypass the render cache.
  */
 export function isGitHubCamo(request: Request): boolean {
   return (request.headers.get("user-agent") ?? "").toLowerCase().startsWith("github-camo");
@@ -101,10 +101,12 @@ function rateLimitedResponse(): Response {
 /** Returns a 429 response when the caller is over the limit, or null to continue. */
 export async function checkRateLimit(request: Request, env: Env): Promise<Response | null> {
   const camo = isGitHubCamo(request);
-  // Without a dedicated Camo binding, Camo still shares one key in the main limiter.
   const limiter = camo ? (env.CAMO_RATE_LIMITER ?? env.RATE_LIMITER) : env.RATE_LIMITER;
   if (!limiter) return null;
-  const key = camo ? "github-camo" : (request.headers.get("cf-connecting-ip") ?? "unknown");
+  // Still keyed per source IP: a spoofer only drains their own bucket and can't starve
+  // real Camo traffic, which arrives from GitHub's own (several) IPs.
+  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+  const key = camo ? `camo:${ip}` : ip;
   try {
     const { success } = await limiter.limit({ key });
     if (success) return null;

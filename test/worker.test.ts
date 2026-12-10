@@ -835,7 +835,7 @@ describe("security hardening & render cache", () => {
     expect(keys).toHaveLength(1);
   });
 
-  it("puts Camo-identified requests in a shared bucket, never fully exempt", async () => {
+  it("gives Camo-identified requests a higher per-IP bucket, never an exemption", async () => {
     const mainKeys: string[] = [];
     const camoKeys: string[] = [];
     let camoAllowed = true;
@@ -863,7 +863,7 @@ describe("security hardening & render cache", () => {
       edgeCache: null,
     });
     expect(ok.status).toBe(200);
-    expect(camoKeys).toEqual(["github-camo"]);
+    expect(camoKeys).toEqual(["camo:198.51.100.1"]);
     expect(mainKeys).toHaveLength(0);
 
     camoAllowed = false;
@@ -873,13 +873,13 @@ describe("security hardening & render cache", () => {
     });
     expect(spoofed.status).toBe(429);
 
-    // Without a dedicated binding, Camo falls back to the main limiter under one shared key
+    // Without a dedicated binding, Camo falls back to the main limiter, still per IP
     const fallbackEnv: Env = { ...limiterEnv, CAMO_RATE_LIMITER: undefined };
     await handleRequest(new Request(url, { headers: camoHeaders }), fallbackEnv, undefined, {
       fetchImpl: fn,
       edgeCache: null,
     });
-    expect(mainKeys).toEqual(["github-camo"]);
+    expect(mainKeys).toEqual(["camo:198.51.100.1"]);
   });
 
   it("ignores ?nocache for Camo-identified requests", async () => {
