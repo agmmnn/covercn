@@ -14,7 +14,10 @@
     // Source listing cache TTL in seconds (default: 10 minutes)
     "CACHE_TTL_SECONDS": "600",
     // Rendered SVG cover cache TTL in seconds (0 disables). Random covers change at most once per TTL.
-    "RENDER_CACHE_TTL_SECONDS": "60"
+    "RENDER_CACHE_TTL_SECONDS": "60",
+    // Check Camo User-Agent requests against GitHub's published IP ranges: off | observe (log only) | enforce.
+    // Look for "camo_ip_check" in Workers logs; switch to "enforce" once real Camo traffic shows verified=true.
+    "CAMO_IP_VERIFY": "observe"
   },
   // Per-IP limit for routes that fetch from GitHub / third-party hosts (render-cache hits are exempt; Camo uses CAMO_RATE_LIMITER).
   // namespace_id must be an integer unique within your Cloudflare account.

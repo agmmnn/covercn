@@ -8,6 +8,8 @@ export interface Env {
   RATE_LIMITER?: RateLimit;
   /** Shared, higher-limit bucket for requests identifying as GitHub Camo. */
   CAMO_RATE_LIMITER?: RateLimit;
+  /** Camo source-IP verification: "off" | "observe" (default, log only) | "enforce". */
+  CAMO_IP_VERIFY?: string;
   /** TTL for rendered SVG covers in the render cache (default 60, 0 disables). */
   RENDER_CACHE_TTL_SECONDS?: string;
 }

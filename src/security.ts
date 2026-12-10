@@ -1,3 +1,4 @@
+import { getCamoVerifyMode, isGitHubIp, logCamoIpCheck } from "./github-ips";
 import { validatePublicImageUrl } from "./sources";
 import type { Env } from "./types";
 
@@ -98,9 +99,46 @@ function rateLimitedResponse(): Response {
   });
 }
 
+/**
+ * Decides whether to treat a request as GitHub Camo, according to CAMO_IP_VERIFY:
+ *  - "off":     trust the User-Agent alone.
+ *  - "observe": trust the User-Agent, but check the source IP against GitHub's published
+ *               ranges in the background and log the result (default).
+ *  - "enforce": only Camo User-Agents from GitHub IPs count as Camo. If the ranges can't be
+ *               loaded, fail open so a GitHub API outage doesn't break README covers.
+ */
+export async function resolveCamo(
+  request: Request,
+  env: Env,
+  fetchImpl: typeof fetch = fetch,
+  ctx?: ExecutionContext,
+): Promise<boolean> {
+  if (!isGitHubCamo(request)) return false;
+  const mode = getCamoVerifyMode(env);
+  if (mode === "off") return true;
+
+  const ip = request.headers.get("cf-connecting-ip") ?? "";
+  const check = isGitHubIp(ip, env, fetchImpl).then((verified) => {
+    logCamoIpCheck(ip, verified, mode);
+    return verified;
+  });
+
+  if (mode === "observe") {
+    if (ctx) ctx.waitUntil(check.then(() => {}, () => {}));
+    else await check.catch(() => null);
+    return true;
+  }
+
+  const verified = await check.catch(() => null);
+  return verified !== false;
+}
+
 /** Returns a 429 response when the caller is over the limit, or null to continue. */
-export async function checkRateLimit(request: Request, env: Env): Promise<Response | null> {
-  const camo = isGitHubCamo(request);
+export async function checkRateLimit(
+  request: Request,
+  env: Env,
+  camo = isGitHubCamo(request),
+): Promise<Response | null> {
   const limiter = camo ? (env.CAMO_RATE_LIMITER ?? env.RATE_LIMITER) : env.RATE_LIMITER;
   if (!limiter) return null;
   // Still keyed per source IP: a spoofer only drains their own bucket and can't starve

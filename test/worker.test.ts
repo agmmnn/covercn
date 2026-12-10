@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { clearMemoryCache, parseGitHubTokens } from "../src/github";
+import { clearCamoLogDedupe, clearGitHubIpCache, ipInRanges, parseCidr } from "../src/github-ips";
 import { handleRequest } from "../src/index";
 import { clearRenderCache } from "../src/render-cache";
 import {
@@ -889,14 +890,15 @@ describe("security hardening & render cache", () => {
 
     const first = await handleRequest(new Request(url), env, undefined, { fetchImpl: fn, edgeCache: null });
     expect(first.headers.get("x-render-cache")).toBe("MISS");
-    const callsAfterFirst = calls.length;
+    const imageCalls = () => calls.filter((c) => !c.startsWith("https://api.github.com/meta")).length;
+    const callsAfterFirst = imageCalls();
 
     const camo = await handleRequest(new Request(`${url}&nocache=1`, { headers: camoHeaders }), env, undefined, {
       fetchImpl: fn,
       edgeCache: null,
     });
     expect(camo.headers.get("x-render-cache")).toBe("HIT-MEMORY");
-    expect(calls.length).toBe(callsAfterFirst);
+    expect(imageCalls()).toBe(callsAfterFirst);
   });
 
   it("serves repeated slideshow renders from the render cache", async () => {
@@ -945,5 +947,118 @@ describe("security hardening & render cache", () => {
     await handleRequest(new Request(url), noTtlEnv, undefined, { fetchImpl: fn, edgeCache: null });
     const again = await handleRequest(new Request(url), noTtlEnv, undefined, { fetchImpl: fn, edgeCache: null });
     expect(again.headers.get("x-render-cache")).toBeNull();
+  });
+});
+
+describe("Camo source-IP verification", () => {
+  const META = {
+    hooks: ["192.30.252.0/22"],
+    web: ["140.82.112.0/20", "2a0a:a440::/29"],
+    api: ["185.199.108.0/22"],
+    actions: ["4.148.0.0/16"],
+  };
+  const camoUa = "github-camo (876de43e)";
+
+  function metaFetch() {
+    const calls: string[] = [];
+    const fn: typeof fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      calls.push(url);
+      if (url === "https://api.github.com/meta") {
+        return new Response(JSON.stringify(META), { status: 200 });
+      }
+      return new Response(new Uint8Array([0xff, 0xd8]), { status: 200, headers: { "Content-Type": "image/jpeg" } });
+    }) as unknown as typeof fetch;
+    return { fn, calls };
+  }
+
+  function limiterEnv(mode: string) {
+    const mainKeys: string[] = [];
+    const camoKeys: string[] = [];
+    const env: Env = {
+      CACHE_TTL_SECONDS: "600",
+      CAMO_IP_VERIFY: mode,
+      RATE_LIMITER: { limit: async ({ key }: { key: string }) => (mainKeys.push(key), { success: true }) } as RateLimit,
+      CAMO_RATE_LIMITER: { limit: async ({ key }: { key: string }) => (camoKeys.push(key), { success: true }) } as RateLimit,
+    };
+    return { env, mainKeys, camoKeys };
+  }
+
+  const req = (ip: string) =>
+    new Request("https://example.workers.dev/urls?u=https://cdn.example.com/a.jpg", {
+      headers: { "user-agent": camoUa, "cf-connecting-ip": ip },
+    });
+
+  beforeEach(() => {
+    clearMemoryCache();
+    clearRenderCache();
+    clearGitHubIpCache();
+    clearCamoLogDedupe();
+  });
+
+  it("matches IPv4 and IPv6 CIDRs", () => {
+    const ranges = ["140.82.112.0/20", "2a0a:a440::/29", "10.0.0.1"].map((c) => parseCidr(c)!);
+    expect(ipInRanges("140.82.115.7", ranges)).toBe(true);
+    expect(ipInRanges("140.82.128.1", ranges)).toBe(false);
+    expect(ipInRanges("2a0a:a447:ffff::1", ranges)).toBe(true);
+    expect(ipInRanges("2a0a:a448::1", ranges)).toBe(false);
+    expect(ipInRanges("10.0.0.1", ranges)).toBe(true);
+    expect(ipInRanges("not-an-ip", ranges)).toBe(false);
+    expect(parseCidr("1.2.3.4/33")).toBeNull();
+  });
+
+  it("observe mode logs the check but still treats spoofed Camo as Camo", async () => {
+    const { fn, calls } = metaFetch();
+    const { env, mainKeys, camoKeys } = limiterEnv("observe");
+    const logs: string[] = [];
+    const orig = console.log;
+    console.log = (msg: string) => logs.push(msg);
+    try {
+      await handleRequest(req("203.0.113.9"), env, undefined, { fetchImpl: fn, edgeCache: null });
+      await handleRequest(req("140.82.115.7"), env, undefined, { fetchImpl: fn, edgeCache: null });
+    } finally {
+      console.log = orig;
+    }
+    expect(camoKeys).toEqual(["camo:203.0.113.9", "camo:140.82.115.7"]);
+    expect(mainKeys).toHaveLength(0);
+    const events = logs.map((l) => JSON.parse(l) as { event: string; ip: string; verified: boolean });
+    expect(events).toEqual([
+      { event: "camo_ip_check", ip: "203.0.113.9", verified: false, mode: "observe" },
+      { event: "camo_ip_check", ip: "140.82.115.7", verified: true, mode: "observe" },
+    ] as never);
+    // Ranges are fetched once and reused
+    expect(calls.filter((c) => c === "https://api.github.com/meta")).toHaveLength(1);
+  });
+
+  it("enforce mode treats non-GitHub Camo User-Agents as normal traffic", async () => {
+    const { fn } = metaFetch();
+    const { env, mainKeys, camoKeys } = limiterEnv("enforce");
+    const orig = console.log;
+    console.log = () => {};
+    try {
+      await handleRequest(req("203.0.113.9"), env, undefined, { fetchImpl: fn, edgeCache: null });
+      await handleRequest(req("140.82.115.7"), env, undefined, { fetchImpl: fn, edgeCache: null });
+    } finally {
+      console.log = orig;
+    }
+    expect(mainKeys).toEqual(["203.0.113.9"]);
+    expect(camoKeys).toEqual(["camo:140.82.115.7"]);
+  });
+
+  it("enforce mode fails open when GitHub's ranges can't be loaded", async () => {
+    const fn: typeof fetch = (async (input: RequestInfo | URL) =>
+      String(input).startsWith("https://api.github.com/meta")
+        ? new Response("down", { status: 503 })
+        : new Response(new Uint8Array([0xff]), { status: 200, headers: { "Content-Type": "image/jpeg" } })) as unknown as typeof fetch;
+    const { env, mainKeys, camoKeys } = limiterEnv("enforce");
+    const orig = console.log;
+    console.log = () => {};
+    try {
+      await handleRequest(req("203.0.113.9"), env, undefined, { fetchImpl: fn, edgeCache: null });
+    } finally {
+      console.log = orig;
+    }
+    expect(camoKeys).toEqual(["camo:203.0.113.9"]);
+    expect(mainKeys).toHaveLength(0);
   });
 });
