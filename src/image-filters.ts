@@ -13,18 +13,31 @@ export function isAnimatedMode(params: URLSearchParams): boolean {
   );
 }
 
-/** Parses `?exclude=a.png,scene/b.webp` into a lowercase lookup set. */
+const splitList = (raw: string | null): string[] =>
+  (raw ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+/**
+ * Parses `?exclude=a.png,scene/b.webp,*.svg` and `?exclude_ext=svg,gif` into one lowercase
+ * lookup set. Extensions are stored as `*.ext`.
+ */
 export function parseExcludeSet(params: URLSearchParams): Set<string> {
-  return new Set(
-    (params.get("exclude") ?? "")
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean),
-  );
+  const set = new Set(splitList(params.get("exclude")));
+  for (const ext of splitList(params.get("exclude_ext") ?? params.get("exclude-ext"))) {
+    set.add(`*.${ext.replace(/^\*?\./, "")}`);
+  }
+  return set;
+}
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > name.lastIndexOf("/") ? name.slice(dot + 1) : "";
 }
 
 /**
- * Drops excluded images, matching either the plain file name or `scene/file`.
+ * Drops excluded images, matching the plain file name, `scene/file` or `*.ext`.
  * If everything would be excluded, the original list is kept so a cover never goes blank.
  */
 export function filterExcluded(
@@ -36,7 +49,8 @@ export function filterExcluded(
   const prefix = sceneName ? `${sceneName.toLowerCase()}/` : "";
   const filtered = list.filter((img) => {
     const plain = img.name.toLowerCase();
-    return !excluded.has(plain) && !excluded.has(prefix + plain);
+    const ext = extensionOf(plain);
+    return !excluded.has(plain) && !excluded.has(prefix + plain) && !(ext && excluded.has(`*.${ext}`));
   });
   return filtered.length > 0 ? filtered : list;
 }

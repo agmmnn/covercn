@@ -12,7 +12,7 @@ Dynamic, animated GitHub README covers — **2.5D layered SVG parallax scenes**,
 - **Animated SVG Slideshows (`?mode=slideshow`)**: 14 transitions (`none`/cut, `fade`, `kenburns`, `slide`, `slide-up`, `slide-down`, `wipe`, `iris`, `blur`, `zoom`, `flip`, `stack`, `filmstrip`, `grid`) with full 24-bit color (no 256-color GIF limits).
 - **Single Random / Pinned Image**: Zero-copy byte stream proxy (or `?redirect=1`) with global Cloudflare KV caching and multi-token GitHub API rotation.
 - **5 Image Sources**: GitHub Folders, GitHub Manifests (`.txt`/`.json`/`.md`), GitHub Gists, GitHub Releases Assets, and Direct HTTPS URL lists (`/urls`).
-- **Interactive Studio + AI-Ready Docs**: Live 1:1 GitHub Light/Dark README simulator, included layers/images tray with eye-toggles (`?exclude=`), `/docs`, `/llms.txt`, and `/docs.md`.
+- **Interactive Studio + AI-Ready Docs**: Live 1:1 GitHub Light/Dark README simulator, included layers/images tray with eye-toggles (`?exclude=`, `?exclude_ext=svg`), `/docs`, `/llms.txt`, and `/docs.md`.
 
 ---
 

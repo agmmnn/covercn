@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { clearMemoryCache, parseGitHubTokens } from "../src/github";
 import { clearRepoTreeCache, summarizeTree } from "../src/github-tree";
 import { renderMultiSceneParallaxSvg } from "../src/slideshow";
+import { filterExcluded, parseExcludeSet } from "../src/image-filters";
 import { clearCamoLogDedupe, clearGitHubIpCache, ipInRanges, parseCidr } from "../src/github-ips";
 import { handleRequest } from "../src/index";
 import { clearRenderCache } from "../src/render-cache";
@@ -1193,5 +1194,24 @@ describe("layered scene transitions", () => {
   it("keeps the old whole-scene transitions working", () => {
     expect(render("fade")).toContain("rri-scene-switch");
     expect(render("wipe")).toContain("clip-path");
+  });
+});
+
+describe("exclude by extension", () => {
+  const img = (name: string) => ({ name, downloadUrl: `https://x/${name}`, size: 1 }) as never;
+  const list = [img("a.png"), img("logo.svg"), img("b.webp"), img("icon.SVG")];
+
+  it("drops whole file types from exclude_ext and *.ext", () => {
+    for (const q of ["exclude_ext=svg", "exclude_ext=.svg", "exclude=*.svg", "exclude-ext=SVG"]) {
+      const names = filterExcluded(list, parseExcludeSet(new URLSearchParams(q))).map((i: { name: string }) => i.name);
+      expect(names).toEqual(["a.png", "b.webp"]);
+    }
+  });
+
+  it("combines with name excludes and never empties the pool", () => {
+    const set = parseExcludeSet(new URLSearchParams("exclude=a.png&exclude_ext=svg"));
+    expect(filterExcluded(list, set).map((i: { name: string }) => i.name)).toEqual(["b.webp"]);
+    const all = parseExcludeSet(new URLSearchParams("exclude_ext=png,svg,webp"));
+    expect(filterExcluded(list, all).length).toBe(4);
   });
 });

@@ -31,6 +31,56 @@ const SCENE_TRANSITIONS: { value: SceneTransition; label: string; note: string }
 const isHud = (name: string) => /(^|[_\-\s/])(hud|ui|overlay)([_\-\s.]|$)/i.test(name)
 const sceneOf = (name: string) => (name.includes("/") ? name.split("/")[0] : "")
 const fileOf = (name: string) => (name.includes("/") ? name.slice(name.indexOf("/") + 1) : name)
+const extOf = (name: string) => {
+  const dot = name.lastIndexOf(".")
+  return dot > name.lastIndexOf("/") ? name.slice(dot + 1).toLowerCase() : ""
+}
+/** Matches `scene/file`, the plain file name, or a `*.ext` pattern. */
+const isOff = (name: string, set: Set<string>) =>
+  set.has(name.toLowerCase()) || set.has(fileOf(name).toLowerCase()) || set.has(`*.${extOf(name)}`)
+
+/** File-type toggles, shown only when the pool mixes types (say PNG and SVG). */
+function TypeFilter({
+  names,
+  excluded,
+  onToggle,
+}: {
+  names: string[]
+  excluded: Set<string>
+  onToggle: (pattern: string) => void
+}) {
+  const counts = new Map<string, number>()
+  for (const n of names) {
+    const e = extOf(n)
+    if (e) counts.set(e, (counts.get(e) ?? 0) + 1)
+  }
+  if (counts.size < 2) return null
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label="File types">
+      {[...counts.entries()].map(([ext, n]) => {
+        const off = excluded.has(`*.${ext}`)
+        return (
+          <button
+            key={ext}
+            type="button"
+            aria-pressed={!off}
+            title={off ? `Include .${ext} files` : `Skip all .${ext} files`}
+            onClick={() => onToggle(`*.${ext}`)}
+            className={cn(
+              "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium uppercase transition-colors",
+              off
+                ? "border-dashed text-muted-foreground line-through decoration-1 hover:text-foreground"
+                : "bg-muted text-foreground hover:bg-accent",
+            )}
+          >
+            {ext}
+            <span className="font-normal text-muted-foreground tabular-nums normal-case">{n}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 interface StripProps {
   mode: StudioMode
@@ -193,7 +243,8 @@ function ParallaxStrip({
                 {multi ? `in ${focus.name}, back to front` : "back to front"}
               </span>
             </h3>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <TypeFilter names={focus.layers.map((l) => l.name)} excluded={excludedSet} onToggle={onToggleExclude} />
               {!parallax.selectedScene && rendered.length > 1 && (
                 <Segmented
                   size="sm"
@@ -212,14 +263,12 @@ function ParallaxStrip({
 
           <div className="no-scrollbar -m-1.5 flex gap-2 overflow-x-auto p-1.5">
             {focus.layers.map((layer, i) => {
-              const off = excludedSet.has(layer.name.toLowerCase()) || excludedSet.has(fileOf(layer.name).toLowerCase())
+              const off = isOff(layer.name, excludedSet)
               const hud = isHud(layer.name)
               const rank = sceneLayers.findIndex((l) => l.name === layer.name)
               const depth = sceneLayers.length > 1 ? rank / (sceneLayers.length - 1) : 0.5
               const shift = Math.max(2, Math.round(parallax.width * (0.004 + depth * 0.028 * parallax.intensity)))
-              const visibleCount = focus.layers.filter(
-                (l) => !excludedSet.has(l.name.toLowerCase()) && !excludedSet.has(fileOf(l.name).toLowerCase()),
-              ).length
+              const visibleCount = focus.layers.filter((l) => !isOff(l.name, excludedSet)).length
               const canHide = off || visibleCount > 1
               const inCover = includedSet.size === 0 || includedSet.has(layer.name.toLowerCase())
               return (
@@ -280,7 +329,7 @@ function ChoiceCard({
 /** A scene drawn from its own layers, stacked back to front; it drifts on hover. */
 function SceneComposite({ layers, excluded, live }: { layers: SourceAsset[]; excluded: Set<string>; live?: boolean }) {
   const visible = layers.filter(
-    (l) => !excluded.has(l.name.toLowerCase()) && !excluded.has(fileOf(l.name).toLowerCase()),
+    (l) => !isOff(l.name, excluded),
   )
   return (
     <span className={cn("relative block aspect-[16/10] w-full overflow-hidden rounded-[9px] bg-muted", live && "scene-live")}>
@@ -383,7 +432,7 @@ function ImageStrip({
 }: StripProps) {
   const excludedSet = new Set(excluded.map((n) => n.toLowerCase()))
   const order = new Map(includedNames.map((n, i) => [n.toLowerCase(), i]))
-  const visible = assets.filter((a) => !excludedSet.has(a.name.toLowerCase())).length
+  const visible = assets.filter((a) => !isOff(a.name, excludedSet)).length
   const single = mode === "single"
 
   return (
@@ -399,7 +448,8 @@ function ImageStrip({
               : `${includedNames.length} of ${visible} in this roll`}
           </span>
         </h3>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <TypeFilter names={assets.map((a) => a.name)} excluded={excludedSet} onToggle={onToggleExclude} />
           {excluded.length > 0 && (
             <button type="button" onClick={onClearExclusions} className="text-xs text-cobalt hover:underline">
               Show all {excluded.length} hidden
@@ -438,7 +488,7 @@ function ImageStrip({
           />
         )}
         {assets.map((a, idx) => {
-          const off = excludedSet.has(a.name.toLowerCase())
+          const off = isOff(a.name, excludedSet)
           const pos = order.get(a.name.toLowerCase())
           const pinned = single && pinnedIndex === idx
           return (

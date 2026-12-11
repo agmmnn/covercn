@@ -65,6 +65,8 @@ GET ${base}/:owner/:repo
 \`\`\`
 Lists images (\`.jpg\`, \`.jpeg\`, \`.png\`, \`.webp\`, \`.gif\`, \`.avif\`, \`.svg\`) in any public GitHub directory (nested paths supported). Optional \`?ref=branch\`.
 
+Skip files with \`?exclude=a.png,scene/b.webp\`, or whole file types with \`?exclude_ext=svg,gif\` (same as \`?exclude=*.svg,*.gif\`). If a filter would remove every image, it is ignored.
+
 ### 2. GitHub Manifest File (\`.txt\`, \`.json\`, \`.md\`, \`.list\`)
 \`\`\`
 GET ${base}/:owner/:repo/path/to/images.txt

@@ -61,6 +61,14 @@ export type ParallaxStyle =
   | "parallax-scroll"
   | "parallax-vscroll"
 
+/** Writes file names to `exclude` and `*.ext` patterns to `exclude_ext`. */
+function setExcludeParams(url: URL, excluded: readonly string[]) {
+  const exts = excluded.filter((n) => n.startsWith("*.")).map((n) => n.slice(2))
+  const names = excluded.filter((n) => !n.startsWith("*."))
+  if (names.length > 0) url.searchParams.set("exclude", names.join(","))
+  if (exts.length > 0) url.searchParams.set("exclude_ext", exts.join(","))
+}
+
 export type SceneTransition =
   | "relay"
   | "truck"
@@ -814,7 +822,7 @@ export function buildStudioOutput(state: StudioState, origin: string): BuiltOutp
     if (cfg.nocache && cfg.source.kind !== "urls") imgUrl.searchParams.set("nocache", "1")
     if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
     if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
-    if (cfg.excluded.length > 0) imgUrl.searchParams.set("exclude", cfg.excluded.join(","))
+    setExcludeParams(imgUrl, cfg.excluded)
   } else if (state.mode === "slideshow") {
     const cfg = state.slideshow
     imgUrl.searchParams.set("mode", "slideshow")
@@ -848,7 +856,7 @@ export function buildStudioOutput(state: StudioState, origin: string): BuiltOutp
     }
     if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
     if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
-    if (cfg.excluded.length > 0) imgUrl.searchParams.set("exclude", cfg.excluded.join(","))
+    setExcludeParams(imgUrl, cfg.excluded)
   } else {
     const cfg = state.parallax
     if (cfg.style === "parallax") {
@@ -885,7 +893,7 @@ export function buildStudioOutput(state: StudioState, origin: string): BuiltOutp
     if (cleanBg && cleanBg.toLowerCase() !== "0d1117") imgUrl.searchParams.set("bg", cleanBg)
     if (cfg.fx.length > 0) imgUrl.searchParams.set("fx", cfg.fx.join(","))
     if (cfg.frame !== "none") imgUrl.searchParams.set("frame", cfg.frame)
-    if (cfg.excluded.length > 0) imgUrl.searchParams.set("exclude", cfg.excluded.join(","))
+    setExcludeParams(imgUrl, cfg.excluded)
   }
 
   const finalUrl = imgUrl.toString()
