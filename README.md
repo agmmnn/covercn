@@ -8,7 +8,7 @@ Dynamic, animated GitHub README covers — **2.5D layered SVG parallax scenes**,
 
 ## Features
 
-- **2.5D Layered & Multi-Scene Parallax (`?mode=parallax`)**: 8 pure-CSS SVG camera modes (`parallax`, `dolly`, `focus`, `float`, `tilt`, `reveal`, `parallax-scroll`, `parallax-vscroll`) + multi-scene cycling (`?scenes=2..4&transition=fade|wipe|iris|none`) — 100% compatible with GitHub's Camo image proxy.
+- **2.5D Layered & Multi-Scene Parallax (`?mode=parallax`)**: 8 pure-CSS SVG camera modes (`parallax`, `dolly`, `focus`, `float`, `tilt`, `reveal`, `parallax-scroll`, `parallax-vscroll`) + multi-scene cycling (`?scenes=2..4&transition=relay|truck|push|sweep|drop|focus|varied|fade|wipe|iris|none`) — 100% compatible with GitHub's Camo image proxy.
 - **Animated SVG Slideshows (`?mode=slideshow`)**: 14 transitions (`none`/cut, `fade`, `kenburns`, `slide`, `slide-up`, `slide-down`, `wipe`, `iris`, `blur`, `zoom`, `flip`, `stack`, `filmstrip`, `grid`) with full 24-bit color (no 256-color GIF limits).
 - **Single Random / Pinned Image**: Zero-copy byte stream proxy (or `?redirect=1`) with global Cloudflare KV caching and multi-token GitHub API rotation.
 - **5 Image Sources**: GitHub Folders, GitHub Manifests (`.txt`/`.json`/`.md`), GitHub Gists, GitHub Releases Assets, and Direct HTTPS URL lists (`/urls`).

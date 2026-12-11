@@ -5,7 +5,7 @@ import { parseKineticOptions, renderKineticSvg } from "../kinetic";
 import { renderLandingPage } from "../landing";
 import { VERSION } from "../version";
 
-const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0e7c66"/><path d="M32 16L14 25l18 9 18-9-18-9zm-18 17l18 9 18-9m-36 8l18 9 18-9" fill="none" stroke="#f8fefb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#000"/><rect x="10" y="29" width="30" height="23" rx="6" fill="#fff" opacity=".3"/><rect x="17" y="22" width="30" height="23" rx="6" fill="#fff" opacity=".6"/><rect x="24" y="14" width="30" height="23" rx="6" fill="#3a4dff"/></svg>`;
 
 const PROCEDURAL_CACHE = "public, max-age=300";
 

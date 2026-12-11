@@ -68,7 +68,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     tags: ["parallax", "scenes=4", "20 layers"],
     state: makeState({
       mode: "parallax",
-      parallax: { style: "parallax", scenes: 4, selectedScene: "", sceneTransition: "fade" },
+      parallax: { style: "parallax", scenes: 4, selectedScene: "", sceneTransition: "relay" },
     }),
   },
   {

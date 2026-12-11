@@ -12,28 +12,27 @@ import {
 
 import { DocsPage } from "@/components/DocsPage"
 import { ShowcasePage } from "@/components/ShowcasePage"
-import { IncludedAssetsTray } from "@/components/studio/IncludedAssetsTray"
+import { AssetStrip } from "@/components/studio/AssetStrip"
 import {
-  DataArtInspector,
-  GenerateInspector,
-  KineticInspector,
-  ParallaxInspector,
-  SingleInspector,
-  SlideshowInspector,
-} from "@/components/studio/InspectorPanels"
-import { OutputDock } from "@/components/studio/OutputDock"
-import { PreviewStage } from "@/components/studio/PreviewStage"
+  CanvasControls,
+  DataControls,
+  EffectsBar,
+  GenerateControls,
+  KineticControls,
+  ParallaxControls,
+  SingleControls,
+  SlideshowControls,
+} from "@/components/studio/Controls"
 import { SourcePanel } from "@/components/studio/SourcePanel"
+import { OutputBar } from "@/components/studio/OutputBar"
+import { Stage, type RollState } from "@/components/studio/Stage"
 import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
 import { useStudioPreview } from "@/hooks/useStudioPreview"
 import {
   buildStudioOutput,
   INITIAL_STUDIO_STATE,
   isImageStudioMode,
   PUBLIC_ORIGIN,
-  SAMPLE_DIRECT_URLS,
-  SAMPLE_LAYER_DIRECT_URLS,
   type CanvasBackdrop,
   type DataArtConfig,
   type GenerateConfig,
@@ -55,6 +54,17 @@ function readRouteFromLocation(): PageRoute {
   if (p === "/docs") return "docs"
   if (p === "/showcase") return "showcase"
   return "studio"
+}
+
+/** Three stacked planes, offset like a parallax scene. */
+function Logo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <rect x="2" y="9" width="14" height="11" rx="3" fill="currentColor" opacity="0.25" />
+      <rect x="5" y="6.5" width="14" height="11" rx="3" fill="currentColor" opacity="0.5" />
+      <rect x="8" y="4" width="14" height="11" rx="3" fill="var(--cobalt)" />
+    </svg>
+  )
 }
 
 function GithubIcon({ className }: { className?: string }) {
@@ -112,7 +122,7 @@ const MODE_META: {
 export function App() {
   const [route, setRoute] = useState<PageRoute>(readRouteFromLocation)
   const [state, setState] = useState<StudioState>(INITIAL_STUDIO_STATE)
-  const [backdrop, setBackdrop] = useState<CanvasBackdrop>("dots")
+  const [backdrop, setBackdrop] = useState<CanvasBackdrop>("github-light")
   const [rollSeed, setRollSeed] = useState<number>(() => Date.now())
 
   const [dark, setDark] = useState<boolean>(() => {
@@ -203,61 +213,6 @@ export function App() {
     })
   }, [])
 
-  const handleResetSample = useCallback(() => {
-    setState((prev) => {
-      if (prev.mode === "parallax") {
-        return {
-          ...prev,
-          parallax: {
-            ...prev.parallax,
-            source: {
-              ...prev.parallax.source,
-              repoInput: "demo/scenes",
-              ref: "",
-              directUrlsInput: SAMPLE_LAYER_DIRECT_URLS,
-            },
-            scenes: 4,
-            selectedScene: "",
-            excluded: [],
-          },
-        }
-      }
-      if (prev.mode === "slideshow") {
-        return {
-          ...prev,
-          slideshow: {
-            ...prev.slideshow,
-            source: {
-              ...prev.slideshow.source,
-              repoInput: "https://github.com/agmmnn/random-repo-img/tree/master/sample_imgs",
-              ref: "",
-              directUrlsInput: SAMPLE_DIRECT_URLS,
-            },
-            excluded: [],
-          },
-        }
-      }
-      if (prev.mode === "single") {
-        return {
-          ...prev,
-          single: {
-            ...prev.single,
-            source: {
-              ...prev.single.source,
-              repoInput: "https://github.com/agmmnn/random-repo-img/tree/master/sample_imgs",
-              ref: "",
-              directUrlsInput: SAMPLE_DIRECT_URLS,
-            },
-            pinnedIndex: null,
-            excluded: [],
-          },
-        }
-      }
-      return prev
-    })
-    setRollSeed(Date.now())
-  }, [])
-
   const updateParallax = useCallback((patch: Partial<ParallaxConfig>) => {
     setState((prev) => ({ ...prev, parallax: { ...prev.parallax, ...patch } }))
   }, [])
@@ -311,11 +266,50 @@ export function App() {
     })
   }, [])
 
+  const activeConfig = state[activeMode]
+
+  /** Patch whichever mode is on screen; used by the shared effects and canvas controls. */
+  const updateActive = useCallback((patch: Partial<StudioState[StudioMode]>) => {
+    setState((prev) => ({ ...prev, [prev.mode]: { ...prev[prev.mode], ...patch } }))
+  }, [])
+
+  const canvas =
+    activeMode === "single"
+      ? null
+      : {
+          sizePreset: state[activeMode].sizePreset,
+          width: state[activeMode].width,
+          height: state[activeMode].height,
+          radius: state[activeMode].radius,
+          fit: activeMode === "parallax" || activeMode === "slideshow" ? state[activeMode].fit : undefined,
+          bg: activeMode === "parallax" || activeMode === "slideshow" ? state[activeMode].bg : undefined,
+        }
+  const updateCanvas = updateActive
+
+  const roll: RollState = (() => {
+    if (activeMode === "parallax") {
+      const p = state.parallax
+      if (p.selectedScene) return { kind: "fixed", icon: "pin", label: `Always ${p.selectedScene}` }
+      if (p.scenes > 1) return { kind: "fixed", icon: "loop", label: `Cycling ${p.scenes} scenes` }
+      return { kind: "roll", label: "Roll scene" }
+    }
+    if (activeMode === "slideshow") {
+      return state.slideshow.shuffle ? { kind: "roll", label: "Shuffle" } : { kind: "fixed", icon: "loop", label: "In order" }
+    }
+    if (activeMode === "single") {
+      const pinned = state.single.pinnedIndex
+      if (pinned === null) return { kind: "roll", label: "Roll image" }
+      const name = pool.assets[pinned]?.name
+      return { kind: "fixed", icon: "pin", label: name ? `Pinned ${name}` : "Pinned image" }
+    }
+    return null
+  })()
+
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-13 max-w-[1260px] items-center justify-between gap-2 px-3 sm:h-14 sm:px-6">
+      <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md">
+        <div className="mx-auto flex h-12 max-w-[1320px] items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3 sm:gap-6">
             <a
               href="/"
@@ -325,10 +319,8 @@ export function App() {
               }}
               className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"
             >
-              <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Layers className="size-4" />
-              </span>
-              <span className="text-sm font-semibold">covercn</span>
+              <Logo className="size-5" />
+              <span className="text-sm font-semibold tracking-tight">covercn</span>
             </a>
 
             <nav className="flex items-center gap-3 text-xs text-muted-foreground sm:gap-5 sm:text-sm">
@@ -405,110 +397,57 @@ export function App() {
       ) : route === "showcase" ? (
         <ShowcasePage origin={origin} onOpenInStudio={handleOpenInStudio} />
       ) : (
-        <main id="studio" className="mx-auto w-full max-w-[1260px] flex-1 px-3 py-4 sm:px-6 sm:py-6">
-          {/* Top Mode Bar + Docs link */}
-          <div className="mb-4 flex flex-col justify-between gap-2.5 sm:mb-5 xl:flex-row xl:items-center">
-            <div className="grid w-full grid-cols-3 gap-1 rounded-xl border bg-card p-1 sm:inline-flex sm:w-fit sm:flex-wrap sm:items-center">
-              {MODE_META.map((m) => {
-                const Icon = m.icon
-                const active = activeMode === m.id
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setState((prev) => ({ ...prev, mode: m.id }))}
-                    className={cn(
-                      "inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition-colors sm:px-3 sm:gap-1.5",
-                      active
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    <Icon className="size-3.5 shrink-0" />
-                    <span>{m.label}</span>
-                  </button>
-                )
-              })}
-            </div>
+        <main id="studio" className="mx-auto w-full max-w-[1320px] flex-1 px-3 py-4 sm:px-6 sm:py-5">
+          <nav aria-label="Cover type" className="no-scrollbar mb-4 flex gap-1 overflow-x-auto">
+            {MODE_META.map((m) => {
+              const Icon = m.icon
+              const active = activeMode === m.id
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={active}
+                  title={m.tagline}
+                  onClick={() => setState((prev) => ({ ...prev, mode: m.id }))}
+                  className={cn(
+                    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors",
+                    active ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-3.5" />
+                  {m.label}
+                </button>
+              )
+            })}
+          </nav>
 
-            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground xl:justify-end">
-              <span>{MODE_META.find((m) => m.id === activeMode)?.tagline}</span>
-              <a
-                href="/docs"
-                onClick={(e) => {
-                  e.preventDefault()
-                  navigate("docs")
-                }}
-                className="shrink-0 underline underline-offset-4 transition-colors hover:text-foreground"
-              >
-                Docs &amp; parameters
-              </a>
-            </div>
-          </div>
-
-          {/* 2-Column Studio Workspace */}
-          <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[324px_1fr]">
-            {/* Left Mode-Specific Inspector */}
-            <aside className="order-2 rounded-xl border bg-card p-3.5 sm:p-4 lg:order-1">
-              <div className="space-y-4">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+            <aside className="order-2 lg:order-1">
+              <div className="divide-y rounded-2xl border bg-card [&>*]:p-4">
                 {activeSource && (
-                  <>
-                    <SourcePanel
-                      mode={activeMode}
-                      source={activeSource}
-                      valid={Boolean(built)}
-                      assets={pool.assets}
-                      poolLoading={pool.loading}
-                      poolError={pool.error}
-                      onChange={updateSource}
-                      onResetSample={handleResetSample}
-                    />
-                    <Separator />
-                  </>
-                )}
-
-                {activeMode === "parallax" && (
-                  <ParallaxInspector
-                    config={state.parallax}
-                    availableScenes={
-                      pool.availableScenes.length > 0
-                        ? pool.availableScenes
-                        : preview.availableScenes
-                    }
-                    onChange={updateParallax}
-                  />
-                )}
-
-                {activeMode === "slideshow" && (
-                  <SlideshowInspector config={state.slideshow} onChange={updateSlideshow} />
-                )}
-
-                {activeMode === "generate" && (
-                  <GenerateInspector config={state.generate} onChange={updateGenerate} />
-                )}
-
-                {activeMode === "data" && (
-                  <DataArtInspector config={state.data} onChange={updateData} />
-                )}
-
-                {activeMode === "kinetic" && (
-                  <KineticInspector config={state.kinetic} onChange={updateKinetic} />
-                )}
-
-                {activeMode === "single" && (
-                  <SingleInspector
-                    config={state.single}
+                  <SourcePanel
+                    mode={activeMode}
+                    source={activeSource}
+                    origin={origin}
                     assets={pool.assets}
-                    onChange={updateSingle}
+                    poolLoading={pool.loading}
+                    poolError={pool.error}
+                    onChange={updateSource}
                   />
                 )}
+                {activeMode === "parallax" && <ParallaxControls config={state.parallax} onChange={updateParallax} />}
+                {activeMode === "slideshow" && <SlideshowControls config={state.slideshow} onChange={updateSlideshow} />}
+                {activeMode === "single" && <SingleControls config={state.single} onChange={updateSingle} />}
+                {activeMode === "generate" && <GenerateControls config={state.generate} origin={origin} onChange={updateGenerate} />}
+                {activeMode === "data" && <DataControls config={state.data} onChange={updateData} />}
+                {activeMode === "kinetic" && <KineticControls config={state.kinetic} onChange={updateKinetic} />}
+                {canvas && <CanvasControls {...canvas} onChange={updateCanvas} />}
               </div>
             </aside>
 
-            {/* Right Main Column: Preview Stage + Included Assets Tray + Output Dock */}
-            <section className="order-1 flex min-w-0 flex-col gap-3 sm:gap-3.5 lg:order-2">
-              <PreviewStage
-                mode={activeMode}
+            <section className="order-1 flex min-w-0 flex-col gap-3 lg:order-2">
+              <Stage
+                roll={roll}
                 built={built}
                 preview={preview}
                 backdrop={backdrop}
@@ -517,21 +456,26 @@ export function App() {
               />
 
               {isImageMode && (
-                <IncludedAssetsTray
+                <AssetStrip
                   mode={activeMode}
                   assets={pool.assets}
+                  loading={pool.loading}
                   includedNames={preview.includedNames}
-                  excludedNames={activeExcluded}
+                  activeScenes={preview.activeScenes}
+                  excluded={activeExcluded}
+                  parallax={state.parallax}
                   pinnedIndex={state.single.pinnedIndex}
-                  parallaxIntensity={state.parallax.intensity}
-                  parallaxWidth={state.parallax.width}
+                  shuffle={state.slideshow.shuffle}
                   onToggleExclude={handleToggleExclude}
                   onClearExclusions={handleClearExclusions}
-                  onPinSingleIndex={(idx) => updateSingle({ pinnedIndex: idx })}
+                  onParallaxChange={updateParallax}
+                  onPin={(idx) => updateSingle({ pinnedIndex: idx })}
+                  onShuffleChange={(shuffle) => updateSlideshow({ shuffle })}
                 />
               )}
 
-              <OutputDock built={built} />
+              <EffectsBar fx={activeConfig.fx} frame={activeConfig.frame} onChange={updateActive} />
+              <OutputBar built={built} />
             </section>
           </div>
         </main>
@@ -539,16 +483,13 @@ export function App() {
 
       {/* Minimal Footer */}
       <footer className="mt-10 border-t">
-        <div className="mx-auto flex max-w-[1260px] flex-col justify-between gap-6 px-4 py-8 text-xs text-muted-foreground sm:flex-row sm:px-6">
+        <div className="mx-auto flex max-w-[1320px] flex-col justify-between gap-6 px-4 py-8 text-xs text-muted-foreground sm:flex-row sm:px-6">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 font-semibold text-foreground">
-              <span className="flex size-5 items-center justify-center rounded bg-primary text-primary-foreground">
-                <Layers className="size-3" />
-              </span>
+              <Logo className="size-4" />
               <span>covercn</span>
             </div>
-            <p>Dynamic 2.5D parallax, procedural headers, live repo data art, kinetic CLI &amp; animated SVG covers for GitHub READMEs.</p>
-            <p>Inspired by shadcn · Powered by Cloudflare Workers</p>
+            <p>Animated SVG covers for GitHub READMEs, rendered on Cloudflare Workers.</p>
           </div>
 
           <div className="flex gap-12">

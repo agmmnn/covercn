@@ -42,6 +42,7 @@ GET ${base}/data/:owner/:repo/stats
 \`\`\`
 - \`style\`: \`skyline\` (52-week commit parallax ridges), \`strata\` (language breakdown waves), \`seed\` (deterministic repo hash orbit)
 - \`theme\`, \`hud\` (\`1\`|\`0\`), \`animate\` (\`1\`|\`0\`), \`w\`, \`h\`, \`radius\`, \`fx\`, \`frame\`, \`nocache\`
+- \`GET ${base}/tree/:owner/:repo?ref=\` returns JSON listing every folder with images (count, size, 3 preview URLs, scene-folder count) plus branches. The Studio's folder browser uses it.
 
 ### 3. Kinetic CLI & Headlines (\`/kinetic\`)
 \`\`\`
@@ -106,6 +107,16 @@ Append \`/list\` to any source path. Add \`?details=1\` for full metadata.
 - \`filmstrip\`: Continuous seamless horizontal gallery ribbon
 - \`grid\` (\`collage\`): 2×2 animated collage with staggered cells
 - \`parallax\` (\`layers\`, \`depth\`, \`2.5d\`), \`parallax-dolly\`, \`parallax-focus\`, \`parallax-float\`, \`parallax-tilt\`, \`parallax-reveal\`, \`parallax-scroll\`, \`parallax-vscroll\`
+
+### Between Parallax Scenes (\`?scenes=2..4&transition=\`)
+- \`relay\` (default): Front layers leave first, backdrops cross-fade, the next scene's layers rise back to front
+- \`truck\` (\`pan\`): Sideways camera move; nearer layers travel further so the planes separate
+- \`push\`: The camera flies through the layers into the next scene
+- \`sweep\` (\`natural-wipe\`): The next scene's front object crosses the frame and the scene changes in its wake
+- \`drop\` (\`gravity\`): Objects fall away; the next scene's objects land front first with a small bounce
+- \`focus\` (\`rack-focus\`): Rack focus; the old scene blurs out and the new one sharpens from back to front
+- \`varied\` (\`mix\`): A different layered move at each scene change
+- \`fade\`, \`wipe\`, \`iris\`, \`none\`: Whole-scene transitions
 
 ### Auto GitHub Light/Dark \`<picture>\` Snippet
 \`\`\`html

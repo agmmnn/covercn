@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { clearMemoryCache, parseGitHubTokens } from "../src/github";
+import { clearRepoTreeCache, summarizeTree } from "../src/github-tree";
+import { renderMultiSceneParallaxSvg } from "../src/slideshow";
 import { clearCamoLogDedupe, clearGitHubIpCache, ipInRanges, parseCidr } from "../src/github-ips";
 import { handleRequest } from "../src/index";
 import { clearRenderCache } from "../src/render-cache";
@@ -1060,5 +1062,136 @@ describe("Camo source-IP verification", () => {
     }
     expect(camoKeys).toEqual(["camo:203.0.113.9"]);
     expect(mainKeys).toHaveLength(0);
+  });
+});
+
+describe("repo folder tree", () => {
+  const env: Env = { CACHE_TTL_SECONDS: "600" };
+
+  beforeEach(() => {
+    clearMemoryCache();
+    clearRepoTreeCache();
+    clearRenderCache();
+  });
+
+  it("summarizes image folders and spots scene roots", () => {
+    const folders = summarizeTree(
+      [
+        { path: "README.md", type: "blob", size: 10 },
+        { path: "logo.png", type: "blob", size: 5 },
+        { path: "art/scenes/a/01-bg.webp", type: "blob", size: 100 },
+        { path: "art/scenes/a/02-fg.webp", type: "blob", size: 50 },
+        { path: "art/scenes/b/01-bg.webp", type: "blob", size: 70 },
+        { path: "art/scenes", type: "tree" },
+        { path: "docs/notes.txt", type: "blob", size: 1 },
+      ],
+      (p) => `raw:${p}`,
+    );
+    expect(folders.map((f) => f.path)).toEqual(["", "art/scenes", "art/scenes/a", "art/scenes/b"]);
+    const root = folders.find((f) => f.path === "art/scenes")!;
+    expect(root.scenes).toBe(2);
+    expect(root.images).toBe(0);
+    const a = folders.find((f) => f.path === "art/scenes/a")!;
+    expect(a.images).toBe(2);
+    expect(a.bytes).toBe(150);
+    expect(a.previews).toEqual(["raw:art/scenes/a/01-bg.webp", "raw:art/scenes/a/02-fg.webp"]);
+  });
+
+  it("serves /tree/:owner/:repo from GitHub's tree, meta and branches", async () => {
+    const calls: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith("/repos/me/site")) {
+        return Response.json({ default_branch: "main", description: "hi", owner: { avatar_url: "https://avatars/me" } });
+      }
+      if (url.includes("/branches")) return Response.json([{ name: "main" }, { name: "dev" }]);
+      if (url.includes("/git/trees/main")) {
+        return Response.json({ tree: [{ path: "img/a.png", type: "blob", size: 3 }], truncated: false });
+      }
+      return new Response("nope", { status: 404 });
+    }) as typeof fetch;
+
+    const res = await handleRequest(new Request("https://example.workers.dev/tree/me/site"), env, undefined, { fetchImpl });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ref: string; branches: string[]; avatarUrl: string; folders: { path: string; previews: string[] }[] };
+    expect(body.ref).toBe("main");
+    expect(body.branches).toEqual(["main", "dev"]);
+    expect(body.avatarUrl).toBe("https://avatars/me");
+    expect(body.folders).toEqual([
+      expect.objectContaining({ path: "img", images: 1, previews: ["https://raw.githubusercontent.com/me/site/main/img/a.png"] }),
+    ]);
+
+    const again = await handleRequest(new Request("https://example.workers.dev/tree/me/site"), env, undefined, { fetchImpl });
+    expect(again.headers.get("X-Cache")).toBe("HIT-MEMORY");
+    expect(calls.length).toBe(3);
+  });
+
+  it("rejects bad refs and reports missing repos", async () => {
+    const bad = await handleRequest(new Request("https://example.workers.dev/tree/me/site?ref=../x"), env);
+    expect(bad.status).toBe(400);
+    const fetchImpl = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
+    const missing = await handleRequest(new Request("https://example.workers.dev/tree/me/none"), env, undefined, { fetchImpl });
+    expect(missing.status).toBe(404);
+  });
+});
+
+describe("layered scene transitions", () => {
+  const slide = (name: string) => ({ name, mimeType: "image/png", base64: "AA==" });
+  const scene = (name: string) => ({
+    name,
+    slides: [slide("01-bg.png"), slide("02-mid.png"), slide("03-front.png"), slide("04-hud.png")],
+  });
+  const render = (transition: string, count = 3) =>
+    renderMultiSceneParallaxSvg(
+      Array.from({ length: count }, (_, i) => scene(`s${i}`)),
+      parseSlideshowOptions(new URLSearchParams(`mode=parallax&transition=${transition}&w=800&h=400`)),
+    );
+
+  it("defaults to relay and accepts truck, push and varied", () => {
+    expect(parseSlideshowOptions(new URLSearchParams("mode=parallax")).sceneTransition).toBe("relay");
+    for (const t of ["truck", "push", "sweep", "drop", "focus", "varied"] as const) {
+      expect(parseSlideshowOptions(new URLSearchParams(`transition=${t}`)).sceneTransition).toBe(t);
+    }
+    expect(parseSlideshowOptions(new URLSearchParams("transition=pan")).sceneTransition).toBe("truck");
+    expect(parseSlideshowOptions(new URLSearchParams("transition=rack-focus")).sceneTransition).toBe("focus");
+  });
+
+  it("draws backdrops, then objects, then overlays across all scenes", () => {
+    const svg = render("relay");
+    const order = [...svg.matchAll(/class="rri-t rri-ts(\d) rri-t\d-(\d)"/g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(order).toEqual(["0:0", "1:0", "2:0", "0:1", "0:2", "1:1", "1:2", "2:1", "2:2", "0:3", "1:3", "2:3"]);
+    expect(svg).not.toContain("rri-scene-switch");
+  });
+
+  it("writes rising keyframes that loop back to the first scene", () => {
+    for (const t of ["relay", "truck", "push", "sweep", "drop", "focus", "varied"]) {
+      const svg = render(t, t === "varied" ? 4 : 3);
+      const blocks = [...svg.matchAll(/@keyframes (rri-t\d-\d) \{([^}]*\}[^@]*?)\n\}/g)];
+      expect(blocks.length).toBe(t === "varied" ? 16 : 12);
+      for (const [, name, body] of blocks) {
+        const pcts = [...body.matchAll(/([\d.]+)% \{/g)].map((m) => Number(m[1]));
+        expect(pcts[0]).toBe(0);
+        expect(pcts[pcts.length - 1]).toBe(100);
+        for (let i = 1; i < pcts.length; i++) expect(pcts[i]).toBeGreaterThan(pcts[i - 1]);
+        // Scene 0 is fully on stage at the first frame, the others are hidden.
+        const firstOpacity = Number(/0% \{ opacity: ([\d.]+)/.exec(body)![1]);
+        expect(firstOpacity).toBe(name.startsWith("rri-t0-") ? 1 : 0);
+      }
+    }
+  });
+
+  it("adds blur only for rack focus and clipping only for the sweep", () => {
+    expect(render("focus")).toContain("filter: blur(");
+    expect(render("sweep")).toContain("clip-path: inset(");
+    expect(render("relay")).not.toContain("filter: blur(");
+    expect(render("relay")).not.toContain("clip-path: inset(");
+    // The sweep's nearest object travels across the frame instead of being clipped.
+    expect(render("sweep")).toMatch(/translate\(760px, 0px\)/);
+  });
+
+  it("keeps the old whole-scene transitions working", () => {
+    expect(render("fade")).toContain("rri-scene-switch");
+    expect(render("wipe")).toContain("clip-path");
   });
 });

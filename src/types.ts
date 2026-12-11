@@ -71,7 +71,18 @@ export const SLIDESHOW_EFFECTS = [
 
 export type SlideshowEffect = (typeof SLIDESHOW_EFFECTS)[number];
 export type SlideshowFit = "cover" | "contain";
-export type SceneTransition = "fade" | "wipe" | "iris" | "none";
+export type SceneTransition =
+  | "relay"
+  | "truck"
+  | "push"
+  | "sweep"
+  | "drop"
+  | "focus"
+  | "varied"
+  | "fade"
+  | "wipe"
+  | "iris"
+  | "none";
 
 export const FX_LIST = [
   "none",

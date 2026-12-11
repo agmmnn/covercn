@@ -1,15 +1,19 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-canvas: var(--canvas);
   --color-canvas-dot: var(--canvas-dot);
+  --color-cobalt: var(--cobalt);
+  --color-cobalt-soft: var(--cobalt-soft);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -35,54 +39,61 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-/* Light mode (default) — inspired by legacy random-repo-img soft mint palette, flat surfaces, zero gradients */
+/*
+ * Ink on paper, one cobalt signal. Black/white carry the structure; cobalt only marks
+ * "this is selected" and the dice.
+ */
 :root {
   color-scheme: light;
-  --background: #effaf5;
-  --foreground: #0f241b;
-  --card: #f8fefb;
-  --card-foreground: #0f241b;
+  --background: #fafafa;
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
   --popover: #ffffff;
-  --popover-foreground: #0f241b;
-  --primary: #0e7c66;
-  --primary-foreground: #f8fefb;
-  --secondary: #e2f5ec;
-  --secondary-foreground: #123326;
-  --muted: #e3f4ec;
-  --muted-foreground: #4c6d5e;
-  --accent: #d7efe4;
-  --accent-foreground: #0f241b;
-  --destructive: #dc2626;
-  --border: #cde5da;
-  --input: #f0fbf6;
-  --ring: #0e7c66;
-  --canvas: #e6f6ee;
-  --canvas-dot: #b4d8c7;
+  --popover-foreground: #000000;
+  --primary: #000000;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f2f2;
+  --secondary-foreground: #000000;
+  --muted: #f2f2f2;
+  --muted-foreground: #666666;
+  --accent: #f2f2f2;
+  --accent-foreground: #000000;
+  --destructive: #e5484d;
+  --border: #eaeaea;
+  --input: #ffffff;
+  --ring: #3a4dff;
+  --cobalt: #3a4dff;
+  --cobalt-soft: #eceeff;
+  --canvas: #f4f4f4;
+  --canvas-dot: #d4d4d4;
   --radius: 0.625rem;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #0c1411;
-  --foreground: #e6f5ee;
-  --card: #111c17;
-  --card-foreground: #e6f5ee;
-  --popover: #15231d;
-  --popover-foreground: #e6f5ee;
-  --primary: #2dd4bf;
-  --primary-foreground: #071b15;
-  --secondary: #182720;
-  --secondary-foreground: #e6f5ee;
-  --muted: #17251f;
-  --muted-foreground: #88a89a;
-  --accent: #1d3028;
-  --accent-foreground: #e6f5ee;
-  --destructive: #ef4444;
-  --border: #23382e;
-  --input: #15221c;
-  --ring: #2dd4bf;
-  --canvas: #0f1915;
-  --canvas-dot: #243b31;
+  --background: #000000;
+  --foreground: #ededed;
+  --card: #0f0f0f;
+  --card-foreground: #ededed;
+  --popover: #161616;
+  --popover-foreground: #ededed;
+  --primary: #ededed;
+  --primary-foreground: #000000;
+  --secondary: #1a1a1a;
+  --secondary-foreground: #ededed;
+  --muted: #1a1a1a;
+  --muted-foreground: #a1a1a1;
+  --accent: #1f1f1f;
+  --accent-foreground: #ededed;
+  --destructive: #ff6369;
+  --border: #262626;
+  --input: #0a0a0a;
+  --ring: #7383ff;
+  --cobalt: #7383ff;
+  --cobalt-soft: #161a3d;
+  --canvas: #0a0a0a;
+  --canvas-dot: #2a2a2a;
 }
 
 @layer base {
@@ -91,6 +102,7 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -99,58 +111,192 @@
   html {
     @apply font-sans;
   }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
-/* Crisp SVG dot-grid pattern for preview canvas (zero CSS gradients) */
+/* Preview canvas dot grid */
 .canvas-dots {
   background-color: var(--canvas);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='1.5' cy='1.5' r='1' fill='%239dc8b5' fill-opacity='0.7'/%3E%3C/svg%3E");
-  background-size: 16px 16px;
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
 }
 
-.dark .canvas-dots {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='1.5' cy='1.5' r='1' fill='%232e4a3d' fill-opacity='0.9'/%3E%3C/svg%3E");
-}
-
-/* Crisp SVG transparency checkerboard for RGBA layer thumbnails (zero CSS gradients) */
+/* Transparency checkerboard for RGBA layer thumbnails */
 .checkerboard-bg {
-  background-color: #eef8f3;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect width='6' height='6' fill='%23d7ebe1'/%3E%3Crect x='6' y='6' width='6' height='6' fill='%23d7ebe1'/%3E%3C/svg%3E");
-  background-size: 12px 12px;
+  background-color: var(--card);
+  background-image:
+    linear-gradient(45deg, var(--muted) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--muted) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--muted) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--muted) 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
 }
 
-.dark .checkerboard-bg {
-  background-color: #0e1713;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect width='6' height='6' fill='%231b2b23'/%3E%3Crect x='6' y='6' width='6' height='6' fill='%231b2b23'/%3E%3C/svg%3E");
-}
-
-/* Flat mint native range slider */
+/* Thin ink range slider */
 .studio-range {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  height: 2px;
   border-radius: 999px;
-  background: var(--border);
+  background: linear-gradient(
+    to right,
+    var(--foreground) 0%,
+    var(--foreground) var(--fill, 50%),
+    var(--border) var(--fill, 50%),
+    var(--border) 100%
+  );
   outline: none;
   cursor: pointer;
 }
-
 .studio-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   border-radius: 999px;
-  background: var(--primary);
-  border: 2px solid var(--card);
-  cursor: pointer;
+  background: var(--card);
+  border: 1.5px solid var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.studio-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1.5px solid var(--foreground);
 }
 
-.studio-range::-moz-range-thumb {
-  width: 15px;
-  height: 15px;
-  border-radius: 999px;
-  background: var(--primary);
-  border: 2px solid var(--card);
-  cursor: pointer;
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ───────────────────────── Thumbnail mini-demos ─────────────────────────
+ * Each picker tile draws a tiny, honest demo of what the option does.
+ * They sit still until hovered, focused or selected (`.thumb-live`).
+ */
+.thumb {
+  --a: #9aa5ff;
+  --b: #ffb38a;
+  --c: #79d3b0;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.thumb * {
+  animation-play-state: paused !important;
+}
+.thumb-live *,
+.group:hover .thumb *,
+.group:focus-visible .thumb * {
+  animation-play-state: running !important;
+}
+
+/* Parallax motion styles: three stacked planes */
+@keyframes plx-orbit-back { 0%, 100% { transform: translate(-2%, 0) } 50% { transform: translate(2%, -2%) } }
+@keyframes plx-orbit-mid { 0%, 100% { transform: translate(-5%, 0) } 50% { transform: translate(5%, -4%) } }
+@keyframes plx-orbit-front { 0%, 100% { transform: translate(-10%, 0) } 50% { transform: translate(10%, -6%) } }
+@keyframes plx-dolly { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.35) } }
+@keyframes plx-dolly-back { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.06) } }
+@keyframes plx-focus-a { 0%, 100% { filter: blur(0) } 50% { filter: blur(2px) } }
+@keyframes plx-focus-b { 0%, 100% { filter: blur(2px) } 50% { filter: blur(0) } }
+@keyframes plx-float-1 { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-14%) } }
+@keyframes plx-float-2 { 0%, 100% { transform: translateY(-6%) } 50% { transform: translateY(8%) } }
+@keyframes plx-tilt { 0%, 100% { transform: perspective(120px) rotateY(-14deg) } 50% { transform: perspective(120px) rotateY(14deg) } }
+@keyframes plx-reveal { 0%, 8% { opacity: 0; transform: translateY(30%) } 40%, 100% { opacity: 1; transform: none } }
+@keyframes plx-scroll-x { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes plx-scroll-y { from { transform: translateY(0) } to { transform: translateY(-50%) } }
+
+/* Slideshow transitions: pane A → pane B */
+@keyframes tr-fade { 0%, 35% { opacity: 0 } 55%, 100% { opacity: 1 } }
+@keyframes tr-cut { 0%, 49% { opacity: 0 } 50%, 100% { opacity: 1 } }
+@keyframes tr-kenburns { from { transform: scale(1) translate(0, 0) } to { transform: scale(1.3) translate(-6%, -4%) } }
+@keyframes tr-slide-l { 0%, 30% { transform: translateX(100%) } 60%, 100% { transform: translateX(0) } }
+@keyframes tr-slide-u { 0%, 30% { transform: translateY(100%) } 60%, 100% { transform: translateY(0) } }
+@keyframes tr-slide-d { 0%, 30% { transform: translateY(-100%) } 60%, 100% { transform: translateY(0) } }
+@keyframes tr-zoom { 0%, 30% { opacity: 0; transform: scale(1.6) } 60%, 100% { opacity: 1; transform: scale(1) } }
+@keyframes tr-wipe { 0%, 30% { clip-path: inset(0 100% 0 0) } 65%, 100% { clip-path: inset(0 0 0 0) } }
+@keyframes tr-iris { 0%, 30% { clip-path: circle(0% at 50% 50%) } 65%, 100% { clip-path: circle(75% at 50% 50%) } }
+@keyframes tr-blur { 0%, 30% { opacity: 0; filter: blur(6px) } 65%, 100% { opacity: 1; filter: blur(0) } }
+@keyframes tr-flip { 0%, 30% { transform: perspective(160px) rotateY(90deg) } 60%, 100% { transform: perspective(160px) rotateY(0) } }
+@keyframes tr-stack { 0%, 30% { transform: translate(18%, 30%) rotate(8deg); opacity: 0 } 60%, 100% { transform: translate(6%, 8%) rotate(3deg); opacity: 1 } }
+@keyframes tr-strip { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes tr-compare { 0%, 100% { clip-path: inset(0 0 0 30%) } 50% { clip-path: inset(0 0 0 70%) } }
+@keyframes tr-compare-bar { 0%, 100% { left: 30% } 50% { left: 70% } }
+@keyframes tr-bento { 0%, 100% { opacity: 0.35 } 50% { opacity: 1 } }
+
+/* Layered scene transitions (A → B, played back and forth) */
+@keyframes lt-relay-nearA { 0% { transform: none; opacity: 1 } 25%, 100% { transform: translateY(45%); opacity: 0 } }
+@keyframes lt-relay-farA { 0%, 10% { transform: none; opacity: 1 } 38%, 100% { transform: translateY(35%); opacity: 0 } }
+@keyframes lt-relay-bgB { 0%, 30% { opacity: 0; transform: scale(1.08) } 60%, 100% { opacity: 1; transform: none } }
+@keyframes lt-relay-farB { 0%, 55% { opacity: 0; transform: translateY(35%) } 78%, 100% { opacity: 1; transform: none } }
+@keyframes lt-relay-nearB { 0%, 68% { opacity: 0; transform: translateY(45%) } 92%, 100% { opacity: 1; transform: none } }
+@keyframes lt-truck-nearA { 0% { transform: none; opacity: 1 } 55%, 100% { transform: translateX(-240%); opacity: 0 } }
+@keyframes lt-truck-farA { 0% { transform: none; opacity: 1 } 60%, 100% { transform: translateX(-80%); opacity: 0 } }
+@keyframes lt-truck-bgB { 0%, 25% { opacity: 0 } 70%, 100% { opacity: 1 } }
+@keyframes lt-truck-farB { 0%, 35% { opacity: 0; transform: translateX(80%) } 100% { opacity: 1; transform: none } }
+@keyframes lt-truck-nearB { 0%, 40% { opacity: 0; transform: translateX(240%) } 100% { opacity: 1; transform: none } }
+@keyframes lt-push-nearA { 0% { transform: none; opacity: 1 } 50%, 100% { transform: scale(3); opacity: 0 } }
+@keyframes lt-push-farA { 0% { transform: none; opacity: 1 } 55%, 100% { transform: scale(1.8); opacity: 0 } }
+@keyframes lt-push-bgB { 0%, 30% { opacity: 0; transform: scale(1.15) } 70%, 100% { opacity: 1; transform: none } }
+@keyframes lt-push-farB { 0%, 45% { opacity: 0; transform: scale(0.7) } 100% { opacity: 1; transform: none } }
+@keyframes lt-push-nearB { 0%, 50% { opacity: 0; transform: scale(0.6) } 100% { opacity: 1; transform: none } }
+
+@keyframes lt-sweep-nearA { 0%, 15% { clip-path: inset(0 0 0 0) } 85%, 100% { clip-path: inset(0 100% 0 0) } }
+@keyframes lt-sweep-farA { 0%, 15% { clip-path: inset(0 0 0 0) } 85%, 100% { clip-path: inset(0 100% 0 0) } }
+@keyframes lt-sweep-bgB { 0%, 15% { clip-path: inset(0 0 0 100%) } 85%, 100% { clip-path: inset(0 0 0 0) } }
+@keyframes lt-sweep-farB { 0%, 15% { clip-path: inset(0 0 0 100%) } 85%, 100% { clip-path: inset(0 0 0 0) } }
+@keyframes lt-sweep-nearB { 0%, 15% { transform: translateX(420%) } 85%, 100% { transform: none } }
+@keyframes lt-drop-nearA { 0% { transform: none } 30%, 100% { transform: translateY(200%) } }
+@keyframes lt-drop-farA { 0%, 10% { transform: none } 40%, 100% { transform: translateY(240%) } }
+@keyframes lt-drop-bgB { 0%, 35% { opacity: 0 } 60%, 100% { opacity: 1 } }
+@keyframes lt-drop-nearB { 0%, 50% { transform: translateY(-200%) } 70% { transform: none } 78% { transform: translateY(-12%) } 86%, 100% { transform: none } }
+@keyframes lt-drop-farB { 0%, 58% { transform: translateY(-240%) } 78% { transform: none } 86% { transform: translateY(-10%) } 94%, 100% { transform: none } }
+@keyframes lt-focus-nearA { 0% { filter: none; opacity: 1 } 50%, 100% { filter: blur(3px); opacity: 0 } }
+@keyframes lt-focus-farA { 0% { filter: none; opacity: 1 } 55%, 100% { filter: blur(2px); opacity: 0 } }
+@keyframes lt-focus-bgB { 0%, 30% { opacity: 0; filter: blur(3px) } 65%, 100% { opacity: 1; filter: none } }
+@keyframes lt-focus-farB { 0%, 45% { opacity: 0; filter: blur(3px) } 75%, 100% { opacity: 1; filter: none } }
+@keyframes lt-focus-nearB { 0%, 65% { opacity: 0; filter: blur(3px) } 95%, 100% { opacity: 1; filter: none } }
+
+/* FX overlays */
+@keyframes fx-rain { from { transform: translateY(-50%) } to { transform: translateY(0) } }
+@keyframes fx-snow { from { transform: translateY(-50%) } to { transform: translateY(0) } }
+@keyframes fx-firefly { 0%, 100% { opacity: 0.15; transform: translate(0, 0) } 50% { opacity: 1; transform: translate(3px, -4px) } }
+@keyframes fx-sheen { 0%, 30% { transform: translateX(-120%) skewX(-20deg) } 70%, 100% { transform: translateX(220%) skewX(-20deg) } }
+@keyframes fx-crt { from { transform: translateY(0) } to { transform: translateY(4px) } }
+@keyframes fx-grain { 0% { transform: translate(0, 0) } 25% { transform: translate(-3px, 2px) } 50% { transform: translate(2px, -3px) } 75% { transform: translate(-2px, -1px) } 100% { transform: translate(0, 0) } }
+@keyframes fx-glitch { 0%, 86%, 100% { transform: none; clip-path: none } 88% { transform: translateX(-4px); clip-path: inset(20% 0 55% 0) } 92% { transform: translateX(4px); clip-path: inset(60% 0 10% 0) } }
+
+/* 3D die: tumbles with a slight overshoot when its face changes */
+.dice-cube {
+  transition: transform 900ms cubic-bezier(0.2, 1.25, 0.35, 1);
+}
+
+/* Scene card: layered composite that drifts on hover */
+.scene-layer {
+  transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.group:hover .scene-layer,
+.scene-live .scene-layer {
+  transform: translateX(calc(var(--depth, 0) * -7px)) scale(calc(1 + var(--depth, 0) * 0.04));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb *,
+  .thumb-live *,
+  .group:hover .thumb * {
+    animation: none !important;
+  }
+  .dice-cube {
+    transition: none;
+  }
+  .scene-layer {
+    transition: none;
+  }
 }

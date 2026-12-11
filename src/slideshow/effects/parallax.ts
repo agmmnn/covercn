@@ -1,5 +1,6 @@
 import { type EmbeddedScene, type EmbeddedSlide, type SlideshowOptions } from "../../types";
 import { fmtNum } from "../svg-utils";
+import { buildLayeredSceneTransitions, isLayeredTransition, type TransitionLayer } from "./scene-transitions";
 
 const FLOAT_PERIOD_FACTORS = [1.31, 1.07, 0.89, 1.19, 0.77, 1.43, 0.97, 1.13];
 
@@ -15,7 +16,7 @@ function buildParallaxSceneFragment(
   slides: readonly EmbeddedSlide[],
   options: SlideshowOptions,
   prefix: string,
-): { defs: string; css: string; markup: string } {
+): { defs: string; css: string; markup: string; layers: TransitionLayer[] } {
   const { width, height, fit, duration, intensity, hud: hudFloat, effect } = options;
   const preserveAspectRatio = fit === "contain" ? "xMidYMid meet" : "xMidYMid slice";
   const n = slides.length;
@@ -56,6 +57,11 @@ function buildParallaxSceneFragment(
       defs: defsImages,
       css: `${kfCss}\n${cssRules.join("\n")}`,
       markup: layerGroups.join("\n    "),
+      layers: layerGroups.map((markup, i) => ({
+        markup,
+        role: i === 0 ? "bg" : "obj",
+        depth: n > 1 ? i / (n - 1) : 0,
+      })),
     };
   }
 
@@ -68,6 +74,7 @@ function buildParallaxSceneFragment(
 
   const cssRules: string[] = [];
   const layerElements: string[] = [];
+  const layers: TransitionLayer[] = [];
 
   slides.forEach((slide, i) => {
     const hud = isHudLayerName(slide.name);
@@ -228,17 +235,22 @@ function buildParallaxSceneFragment(
       }
     }
 
-    layerElements.push(
-      `<g class="plx-layer ${cls}">
+    const markup = `<g class="plx-layer ${cls}">
       <image href="data:${slide.mimeType};base64,${slide.base64}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="${preserveAspectRatio}" />
-    </g>`,
-    );
+    </g>`;
+    layerElements.push(markup);
+    layers.push({
+      markup,
+      role: hud ? "hud" : sceneRank === 0 ? "bg" : "obj",
+      depth: hud || sceneRank === 0 ? 0 : sceneRank / maxSceneRank,
+    });
   });
 
   return {
     defs: "",
     css: cssRules.join("\n"),
     markup: layerElements.join("\n    "),
+    layers,
   };
 }
 
@@ -332,19 +344,21 @@ export function renderMultiSceneParallaxSvg(
     sceneRule = `.rri-scene { opacity: 0; animation: rri-scene-switch ${fmtNum(totalSec)}s ease-in-out infinite; }`;
   }
 
+  const layered = isLayeredTransition(sceneTransition);
   const allDefs: string[] = [];
   const allCss: string[] = [
     `@keyframes rri-${effect} { 0% { opacity: 1; } 100% { opacity: 1; } }`,
-    sceneKf,
-    sceneRule,
+    ...(layered ? [] : [sceneKf, sceneRule]),
   ];
   const sceneGroups: string[] = [];
   const dotDelays: string[] = [];
+  const sceneLayers: TransitionLayer[][] = [];
 
   scenes.forEach((sc, s) => {
     const frag = buildParallaxSceneFragment(sc.slides, options, `rri-s${s}`);
     if (frag.defs) allDefs.push(frag.defs);
     allCss.push(frag.css);
+    sceneLayers.push(frag.layers);
 
     let rawDelay = isInstant
       ? -(((scCount - s) % scCount) * perSceneSec)
@@ -360,6 +374,21 @@ export function renderMultiSceneParallaxSvg(
       ${frag.markup}
     </g>`);
   });
+
+  if (layered) {
+    // Long enough to read as choreography, short enough to leave each scene on stage.
+    const windowSec = Math.min(perSceneSec * 0.4, 2.2);
+    const t = buildLayeredSceneTransitions(sceneLayers, {
+      width,
+      height,
+      totalSec,
+      windowSec,
+      transition: sceneTransition,
+    });
+    allCss.push(t.css);
+    sceneGroups.length = 0;
+    sceneGroups.push(t.markup);
+  }
 
   let dotsMarkup = "";
   if (dots) {

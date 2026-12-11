@@ -158,7 +158,7 @@ interface GitHubRelease {
   assets?: GitHubReleaseAsset[];
 }
 
-function getCacheTtl(env: Env): number {
+export function getCacheTtl(env: Env): number {
   const parsed = Number.parseInt(env.CACHE_TTL_SECONDS ?? "", 10);
   if (Number.isFinite(parsed) && parsed >= 30 && parsed <= 86400) {
     return parsed;
@@ -319,7 +319,7 @@ async function writeToCaches(
   }
 }
 
-async function fetchGitHubWithPool(
+export async function fetchGitHubWithPool(
   apiUrl: string,
   env: Env,
   doFetch: typeof fetch,
@@ -361,7 +361,7 @@ async function fetchGitHubWithPool(
   return lastRes as Response;
 }
 
-function handleGitHubErrorStatus(res: Response, notFoundMsg: string): never {
+export function handleGitHubErrorStatus(res: Response, notFoundMsg: string): never {
   if (res.status === 404) {
     throw new GitHubFetchError(notFoundMsg, 404);
   }

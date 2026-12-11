@@ -61,7 +61,15 @@ export type ParallaxStyle =
   | "parallax-scroll"
   | "parallax-vscroll"
 
-export type SceneTransition = "fade" | "wipe" | "iris" | "none"
+export type SceneTransition =
+  | "relay"
+  | "truck"
+  | "push"
+  | "sweep"
+  | "drop"
+  | "focus"
+  | "varied"
+  | "fade" | "wipe" | "iris" | "none"
 
 export const FX_OPTIONS: { value: CoverFx; label: string }[] = [
   { value: "fireflies", label: "Fireflies" },
@@ -367,7 +375,7 @@ export const INITIAL_STUDIO_STATE: StudioState = {
     duration: 3,
     hud: true,
     scenes: 4,
-    sceneTransition: "fade",
+    sceneTransition: "relay",
     selectedScene: "",
     sizePreset: "wide",
     width: 900,
@@ -850,11 +858,11 @@ export function buildStudioOutput(state: StudioState, origin: string): BuiltOutp
       imgUrl.searchParams.set("effect", cfg.style)
     }
     if (cfg.selectedScene) {
+      // The pool listing stays unscoped so every scene card keeps its layer composite.
       imgUrl.searchParams.set("scene", cfg.selectedScene)
-      detailsUrl.searchParams.set("scene", cfg.selectedScene)
     } else if (cfg.scenes > 1) {
       imgUrl.searchParams.set("scenes", String(cfg.scenes))
-      if (cfg.sceneTransition !== "fade") {
+      if (cfg.sceneTransition !== "relay") {
         imgUrl.searchParams.set("transition", cfg.sceneTransition)
       }
     }

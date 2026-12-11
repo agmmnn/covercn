@@ -21,6 +21,8 @@ export default defineConfig({
       "/releases": "http://127.0.0.1:8787",
       "/urls": "http://127.0.0.1:8787",
       "/demo": "http://127.0.0.1:8787",
+      "/generate": "http://127.0.0.1:8787",
+      "/kinetic": "http://127.0.0.1:8787",
       // Proxy /:owner/:repo/* API calls to local Wrangler dev server during Vite dev
       "^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+": {
         target: "http://127.0.0.1:8787",

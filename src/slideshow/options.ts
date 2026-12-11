@@ -23,7 +23,7 @@ export const DEFAULT_SLIDESHOW_OPTIONS: SlideshowOptions = {
   intensity: 1,
   hud: true,
   scenes: 1,
-  sceneTransition: "fade",
+  sceneTransition: "relay",
   fx: [],
   frame: "none",
   accent: "#0e7c66",
@@ -110,11 +110,30 @@ export function isParallaxEffect(effect: SlideshowEffect): boolean {
 
 function parseSceneTransition(raw: string | null): SceneTransition {
   const v = (raw ?? "").trim().toLowerCase();
-  if (v === "wipe" || v === "iris" || v === "none" || v === "fade") return v;
+  if (
+    v === "relay" ||
+    v === "truck" ||
+    v === "push" ||
+    v === "sweep" ||
+    v === "drop" ||
+    v === "focus" ||
+    v === "varied" ||
+    v === "wipe" ||
+    v === "iris" ||
+    v === "none" ||
+    v === "fade"
+  ) {
+    return v;
+  }
+  if (v === "pan") return "truck";
+  if (v === "natural-wipe" || v === "wipe-through") return "sweep";
+  if (v === "gravity" || v === "fall") return "drop";
+  if (v === "rack" || v === "rack-focus") return "focus";
+  if (v === "mix" || v === "random") return "varied";
   if (v === "cut") return "none";
   if (v === "curtain") return "wipe";
   if (v === "circle") return "iris";
-  return "fade";
+  return "relay";
 }
 
 export function parseSlideshowOptions(params: URLSearchParams): SlideshowOptions {
