@@ -808,7 +808,7 @@ export function CanvasControls({
               className={cn(
                 "flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] transition-colors",
                 active
-                  ? "bg-cobalt-soft text-foreground ring-[1.5px] ring-cobalt"
+                  ? "bg-cobalt-soft text-foreground ring-[1.5px] ring-cobalt ring-inset"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
               )}
             >

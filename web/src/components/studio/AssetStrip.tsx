@@ -116,7 +116,7 @@ function ParallaxStrip({
           </div>
 
           {choice === "cycle" && (
-            <div className="no-scrollbar -mx-1.5 mb-2 flex items-start gap-1 overflow-x-auto px-1.5 pb-1">
+            <div className="no-scrollbar -mx-1.5 -mt-1.5 mb-0.5 flex items-start gap-1 overflow-x-auto p-1.5">
               {SCENE_TRANSITIONS.map((t, i) => (
                 <div key={t.value} className="flex shrink-0 items-start">
                   {i === SCENE_TRANSITIONS.findIndex((x) => x.value === "fade") && <span className="mx-1.5 mt-2 h-8 w-px bg-border" aria-hidden="true" />}
@@ -164,7 +164,7 @@ function ParallaxStrip({
                   title={pinned ? `Unpin ${sc.name}` : `Always show ${sc.name}`}
                   className={cn(
                     "group relative w-[168px] shrink-0 rounded-xl p-1 text-left transition-colors",
-                    pinned ? "bg-cobalt-soft ring-[1.5px] ring-cobalt" : "hover:bg-muted",
+                    pinned ? "bg-cobalt-soft ring-[1.5px] ring-cobalt ring-inset" : "hover:bg-muted",
                   )}
                 >
                   <SceneComposite layers={sc.layers} excluded={excludedSet} live={pinned} />
@@ -263,7 +263,7 @@ function ChoiceCard({
       onClick={onClick}
       className={cn(
         "group flex w-[132px] shrink-0 flex-col rounded-xl p-1 text-left transition-colors",
-        selected ? "bg-cobalt-soft ring-[1.5px] ring-cobalt" : "hover:bg-muted",
+        selected ? "bg-cobalt-soft ring-[1.5px] ring-cobalt ring-inset" : "hover:bg-muted",
       )}
     >
       <span className="flex aspect-[16/10] w-full items-center justify-center rounded-[9px] bg-muted">
@@ -327,7 +327,7 @@ function LayerCard({
     <div
       className={cn(
         "group relative w-[132px] shrink-0 rounded-xl p-1 transition-colors",
-        selected ? "bg-cobalt-soft ring-[1.5px] ring-cobalt" : "hover:bg-muted",
+        selected ? "bg-cobalt-soft ring-[1.5px] ring-cobalt ring-inset" : "hover:bg-muted",
         onClick && "cursor-pointer",
       )}
       onClick={onClick}

@@ -69,7 +69,7 @@ export function Tile({
       aria-pressed={selected}
       className={cn(
         "group flex w-full min-w-0 flex-col gap-1 rounded-[10px] p-1 text-left transition-colors disabled:opacity-40",
-        selected ? "bg-cobalt-soft ring-[1.5px] ring-cobalt" : "hover:bg-muted",
+        selected ? "bg-cobalt-soft ring-[1.5px] ring-cobalt ring-inset" : "hover:bg-muted",
       )}
     >
       {thumb(selected)}
@@ -113,7 +113,7 @@ export function Segmented<T extends string>({
             title={o.title}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/40",
+              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cobalt/40",
               size === "sm" ? "h-6 px-2 text-[11px]" : "h-7 px-2.5 text-xs",
               active
                 ? "bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08),0_0_0_1px_var(--border)]"

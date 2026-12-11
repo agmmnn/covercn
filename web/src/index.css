@@ -115,6 +115,10 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Scroll rows clip anything drawn outside a child, so focus draws inward there. */
+  .no-scrollbar :focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /* Preview canvas dot grid */
